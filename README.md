@@ -10,7 +10,7 @@
 ![Root](https://img.shields.io/badge/Root-Magisk-181C23?style=flat-square)
 ![Size](https://img.shields.io/badge/APK-93%20%D0%9A%D0%91-0E7C5B?style=flat-square)
 
-[Скачать APK (v3.0.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v3.0.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
+[Скачать APK (v4.0.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v4.0.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
 
 </div>
 
@@ -42,23 +42,29 @@
 ## Интерфейс
 
 <p align="center">
-  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck — вкладка Пульт (тема Graphite)" width="100%" />
+  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck v4.0 — приборный пульт (тема Graphite)" width="100%" />
 </p>
-<p align="center"><sub><b>Пульт</b> — левая навигационная консоль, датчики <code>BAT · FLOW · TEMP · WIFI</code>, 5 сценариев <b>M1–M5</b>, блок калибровки экрана (яркость, таймаут, ЧБ, Extra Dim, 2000–4500K) и запуск <b>Artemis / YouTube</b></sub></p>
+<p align="center"><sub><b>Пульт (Graphite)</b> — калиброванный 240° приборный циферблат, плавающая нижняя капсула навигации, режимы <b>M1–M6</b> (<code>2 + 4</code>), ползунки яркости/температуры 2000–4500K и запуск <b>Artemis / YouTube</b></sub></p>
 
 <table>
   <tr>
-    <td width="33.3%" valign="top">
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/tab1_aluminum.png" alt="Пульт в светлой теме Aluminum" />
+      <p align="center"><sub><b>Тема Aluminum</b> — светлая отделка с живым переключением без системных полос</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <img src="docs/screenshots/tab2_power.png" alt="Питание и Power-Path" />
-      <p align="center"><sub><b>Питание</b> — схема потока энергии <code>USB-C → IC → VSYS</code>, лимит 70–100%, полярность тока, термопороги <code>PAUSE 45°C / RESUME 42°C</code> и журнал событий USB-C</sub></p>
+      <p align="center"><sub><b>Питание</b> — реактор <code>USB-C → MTK IC → IPS/Li-Po</code>, лимит 70–100%, полярность тока и журнал USB-C</sub></p>
     </td>
-    <td width="33.3%" valign="top">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/screenshots/tab3_load.png" alt="Нагрузка ядра" />
-      <p align="center"><sub><b>Нагрузка</b> — графики CPU по кластерам <code>A55/A75</code> и GPU <code>Mali-G52</code>, профили SoC (Эко / Стрим / Буст), <code>zRAM (LZ4)</code>, замер <b>Ping / Jitter</b> и топ процессов</sub></p>
+      <p align="center"><sub><b>Нагрузка</b> — матрица 8 ядер <code>A55/A75</code>, спарклайны CPU/<code>Mali-G52</code>, профили SoC, <code>zRAM</code>, <b>Ping</b> и топ процессов</sub></p>
     </td>
-    <td width="33.3%" valign="top">
-      <img src="docs/screenshots/tab4_sound.png" alt="Звук DSP и справка" />
-      <p align="center"><sub><b>Звук и справка</b> — системный 10-пол. DSP с АЧХ-графиком, пользовательский 10-пол. эквалайзер, режим Динамики/Наушники и <code>MBC</code></sub></p>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/tab4_sound.png" alt="Звук DSP и умная автоматика" />
+      <p align="center"><sub><b>Звук и авто</b> — плавная кривая АЧХ с живым 10-полосным EQ, <code>MBC + лимитер</code> и умная автоматика планшета</sub></p>
     </td>
   </tr>
 </table>
@@ -140,7 +146,7 @@ sh /data/adb/service.d/99-digma-optimize.sh
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-adb install -r .\EdgeDeck-v3.0.0.apk
+adb install -r .\EdgeDeck-v4.0.0.apk
 ```
 
 Скрипт [build.ps1](build.ps1) компилирует ресурсы через `aapt2`, собирает Java 11 → DEX (`d8`), выравнивает `zipalign` и подписывает APK схемами v2/v3 (при отсутствии локального ключа автоматически создаёт `edge-deck.keystore`, исключённый из Git).
@@ -173,7 +179,7 @@ adb install -r .\EdgeDeck-v3.0.0.apk
 edge-deck/
 ├── AndroidManifest.xml
 ├── build.ps1                         # Сборка и подпись APK
-├── assets/index.html                 # WebView-интерфейс Edge Deck v3.0.0
+├── assets/index.html                 # WebView-интерфейс Edge Deck v4.0.0 (Flagship Cockpit)
 ├── res/                              # Иконки, ресурсы и Edge-to-Edge тема
 ├── src/com/digma/edgedeck/
 │   ├── MainActivity.java             # WebView, EdgeBridge и Edge-to-Edge

@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private FrameLayout rootContainer;
+    private volatile String pendingLaunchTab = "";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -116,6 +117,18 @@ public class MainActivity extends Activity {
         if ("dark".equals(reqTheme) || "light".equals(reqTheme)) {
             sp.edit().putString(KEY_THEME, reqTheme).apply();
             applySystemBars(reqTheme);
+            if (webView != null) {
+                final String t = reqTheme;
+                runOnUiThread(() -> webView.evaluateJavascript("window.applyTheme && window.applyTheme('" + t + "')", null));
+            }
+        }
+        String reqTab = intent.getStringExtra("set_tab");
+        if ("deck".equals(reqTab) || "power".equals(reqTab) || "load".equals(reqTab) || "audio".equals(reqTab)) {
+            pendingLaunchTab = reqTab;
+            if (webView != null) {
+                final String tab = reqTab;
+                runOnUiThread(() -> webView.evaluateJavascript("window.switchTab && window.switchTab('" + tab + "')", null));
+            }
         }
         String wpPath = intent.getStringExtra("set_wallpaper");
         if (wpPath != null && wpPath.startsWith("/data/local/tmp/")) {
@@ -164,7 +177,7 @@ public class MainActivity extends Activity {
 
     private void applySystemBars(String theme) {
         final boolean dark = !"light".equals(theme);
-        final int bg = Color.parseColor(dark ? "#0E1115" : "#D5DAE0");
+        final int bg = Color.parseColor(dark ? "#06080C" : "#DFE4EB");
         runOnUiThread(() -> {
             rootContainer.setBackgroundColor(bg);
             webView.setBackgroundColor(bg);
@@ -297,6 +310,13 @@ public class MainActivity extends Activity {
     }
 
     public final class EdgeBridge {
+        @JavascriptInterface
+        public String consumeLaunchTab() {
+            String t = pendingLaunchTab;
+            pendingLaunchTab = "";
+            return t != null ? t : "";
+        }
+
         @JavascriptInterface
         public String getSavedTheme() {
             return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_THEME, "dark");
