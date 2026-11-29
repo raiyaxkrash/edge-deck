@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
 
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         handleIntentExtras(getIntent(), sp);
-        applySystemBars(sp.getString(KEY_THEME, "light"));
+        applySystemBars(sp.getString(KEY_THEME, "dark"));
 
         // Restore active DSP profile if user had one enabled earlier
         String savedAudio = AudioDspService.getCurrentProfile(this);
@@ -163,8 +163,8 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemBars(String theme) {
-        final boolean dark = "dark".equals(theme);
-        final int bg = Color.parseColor(dark ? "#191D23" : "#E6E9ED");
+        final boolean dark = !"light".equals(theme);
+        final int bg = Color.parseColor(dark ? "#0E1115" : "#D5DAE0");
         runOnUiThread(() -> {
             rootContainer.setBackgroundColor(bg);
             webView.setBackgroundColor(bg);
@@ -284,12 +284,12 @@ public class MainActivity extends Activity {
     public final class EdgeBridge {
         @JavascriptInterface
         public String getSavedTheme() {
-            return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_THEME, "light");
+            return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_THEME, "dark");
         }
 
         @JavascriptInterface
         public void setTheme(String theme) {
-            String clean = "dark".equals(theme) ? "dark" : "light";
+            String clean = "light".equals(theme) ? "light" : "dark";
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_THEME, clean).apply();
             applySystemBars(clean);
         }

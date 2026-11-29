@@ -1,46 +1,69 @@
 <div align="center">
 
-# Edge Deck
+<img src="docs/banner.png" alt="Edge Deck — системный пульт управления для Digma Pro Edge" width="100%" />
 
-**Системный пульт управления для планшета Digma Pro Edge (`TA2D1M01`)**  
-Настоящий байпас питания от кабеля · Живой монитор ядра · Системный 10-полосный DSP
+<br />
 
-![Platform](https://img.shields.io/badge/Android-14%20(SDK%2034)-1f2937?style=flat-square&logo=android&logoColor=27a68c)
-![SoC](https://img.shields.io/badge/SoC-Helio%20G85%20%7C%20Mali--G52-1f2937?style=flat-square)
-![Root](https://img.shields.io/badge/Root-Magisk-1f2937?style=flat-square)
-![Release](https://img.shields.io/badge/Release-v2.1.0-0f5c4d?style=flat-square)
+[![Release](https://img.shields.io/github/v/release/raiyaxkrash/edge-deck?style=flat-square&logo=github&label=Релиз&color=38BDF8)](https://github.com/raiyaxkrash/edge-deck/releases/latest)
+![Platform](https://img.shields.io/badge/Android-14%20(SDK%2034)-181C23?style=flat-square&logo=android&logoColor=34D399)
+![SoC](https://img.shields.io/badge/SoC-Helio%20G85%20%7C%20Mali--G52-181C23?style=flat-square)
+![Root](https://img.shields.io/badge/Root-Magisk-181C23?style=flat-square)
+![Size](https://img.shields.io/badge/APK-77%20%D0%9A%D0%91-0E7C5B?style=flat-square)
 
-[Скачать APK (v2.1.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v2.1.0) · [Интерфейс](#интерфейс) · [Что улучшает](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Установка](#установка-и-сборка)
+[Скачать APK (v2.1.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v2.1.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
 
 </div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="25%" valign="top">
+      <b>⚡ Power-Path Hold</b><br />
+      <sub>На пороге <code>70–90%</code> планшет питается напрямую от кабеля с током ячейки <code>~0 мА</code> — без циклов перезаряда.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <b>🌡 Умный abcct 600 мА</b><br />
+      <sub>Не даёт стоку сбрасывать ток в <code>0 мА</code> при включённом экране, но мгновенно ставит паузу при <code>45 °C</code>.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <b>📡 Wi-Fi Low-Latency</b><br />
+      <sub>Переводит радиомодуль 5 ГГц в режим <code>CAM</code> и отключает микросны для плавного стриминга в <b>Artemis</b>.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <b>🎛 10-пол. DSP + 0% GPU</b><br />
+      <sub>Системный <code>DynamicsProcessing</code> эквалайзер с лимитером и ноль фоновой анимации интерфейса в простое.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Интерфейс
 
 <p align="center">
-  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck — вкладка Пульт" width="100%" />
+  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck — вкладка Пульт (тема Graphite)" width="100%" />
 </p>
-<p align="center"><sub><b>Пульт</b> — главный тумблер <code>ВКЛ / ВЫКЛ</code>, 5 связанных с питанием сценариев, аппаратные переключатели и быстрый запуск <b>Artemis / YouTube</b></sub></p>
+<p align="center"><sub><b>Пульт</b> — левая навигационная консоль, верхние датчики <code>BAT · FLOW · TEMP · WIFI</code>, 5 связанных сценариев <b>M1–M5</b> и запуск <b>Artemis / YouTube</b></sub></p>
 
 <table>
   <tr>
     <td width="33.3%" valign="top">
-      <img src="docs/screenshots/tab2_power.png" alt="Питание" />
-      <p align="center"><sub><b>Питание</b> — поток энергии, шина USB-C/PD, лимит 70–100%, скорость и диагностика кабеля</sub></p>
+      <img src="docs/screenshots/tab2_power.png" alt="Питание и Power-Path" />
+      <p align="center"><sub><b>Питание</b> — схема потока энергии <code>USB-C → IC → VSYS</code>, лимит 70–100%, профиль тока и счётчик обрывов кабеля</sub></p>
     </td>
     <td width="33.3%" valign="top">
-      <img src="docs/screenshots/tab3_load.png" alt="Нагрузка" />
-      <p align="center"><sub><b>Нагрузка</b> — дельта CPU по кластерам <code>A55/A75</code>, GPU <code>Mali-G52</code>, сжатие <code>zRAM</code> и топ процессов</sub></p>
+      <img src="docs/screenshots/tab3_load.png" alt="Нагрузка ядра" />
+      <p align="center"><sub><b>Нагрузка</b> — графики CPU по кластерам <code>A55/A75</code> и GPU <code>Mali-G52</code>, сжатие <code>zRAM (LZ4)</code>, Wi-Fi и топ процессов</sub></p>
     </td>
     <td width="33.3%" valign="top">
-      <img src="docs/screenshots/tab4_sound.png" alt="Звук и справка" />
-      <p align="center"><sub><b>Звук и справка</b> — системный 10-пол. DSP и встроенный словарь всех модулей</sub></p>
+      <img src="docs/screenshots/tab4_sound.png" alt="Звук DSP и справка" />
+      <p align="center"><sub><b>Звук и справка</b> — системный 10-пол. DSP с АЧХ-графиком, 3-пол. компрессор <code>MBC</code> и словарь модулей</sub></p>
     </td>
   </tr>
 </table>
 
-> Две темы оформления (**Алюминий** / **Графит**), плавный `edge-to-edge` вывод без системных полос и **0% нагрузки на GPU в простое** (никаких фоновых CSS-анимаций, а вкладка «Нагрузка» опрашивает ядро только пока открыта).
+> Две аппаратные темы оформления (**Graphite** / **Aluminum**), честный `edge-to-edge` вывод без системных полос и **0% нагрузки на GPU в простое** (никаких фоновых анимаций, а вкладка «Нагрузка» опрашивает ядро только пока открыта).
 
 ---
 
@@ -159,7 +182,9 @@ edge-deck/
 │   ├── GamingTileService.java        # Плитка шторки «Игры + Bypass»
 │   └── ChargeLimitTileService.java   # Плитка шторки «Лимит 80%»
 ├── scripts/                          # Демоны, CLI-контроллер, оптимизатор и ПК-скрипты
-└── docs/screenshots/                 # Скриншоты всех 4 вкладок
+└── docs/
+    ├── banner.png                    # Верхняя плашка README
+    └── screenshots/                  # Скриншоты всех 4 вкладок
 ```
 
 </details>
