@@ -1,0 +1,555 @@
+#!/system/bin/sh
+# Digma Pro Edge control utility v4: 5 presets (incl. Gaming + Force Bypass + CPU/GPU Boost + DND),
+# hardware charge limit, Wi-Fi ADB :5555, RAM cleanup, DPI, VBUS/Watts JSON telemetry & full rollback
+PATH=/system/bin:/system/xbin:/vendor/bin:$PATH
+export PATH
+
+CONF="/data/adb/digma-tools/charge_limit.conf"
+MON_FLAG="/data/adb/digma-tools/monitor_mode"
+PRESET_FILE="/data/adb/digma-tools/preset_state"
+WIFI_LL_FLAG="/data/adb/digma-tools/wifi_ll"
+HOLD_FLAG="/data/adb/digma-tools/hold_active"
+USB_DROPS_FILE="/data/adb/digma-tools/usb_drops"
+USB_LAST_DROP_FILE="/data/adb/digma-tools/usb_last_drop"
+GMS_CACHE="/data/adb/digma-tools/gms_ver.cache"
+PIDFILE="/data/adb/digma-tools/charge_limit.pid"
+CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
+
+mkdir -p /data/adb/digma-tools
+
+ensure_daemon() {
+  pid=$(cat "$PIDFILE" 2>/dev/null)
+  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+    [ -x /data/adb/service.d/98-digma-charge-limit.sh ] && sh /data/adb/service.d/98-digma-charge-limit.sh
+  fi
+}
+
+gaming_boost_on() {
+  # Safe Helio G85 frame-pacing floor + MediaTek GED GPU boost (thermal protection stays 100% active!)
+  echo 1050000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 1354000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 600000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
+  cmd notification set_dnd priority >/dev/null 2>&1
+  am kill-all >/dev/null 2>&1
+  sync
+  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+}
+
+gaming_boost_off() {
+  echo 500000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 850000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 299000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
+  cmd notification set_dnd off >/dev/null 2>&1
+}
+
+stream_floor_on() {
+  # Gentle CPU floor + smart GPU ramp for smooth 60fps Artemis/Freeform without gaming heat
+  echo 774000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 850000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 4 > /sys/kernel/ged/hal/loading_window_size 2>/dev/null
+  echo 299000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
+  cmd notification set_dnd off >/dev/null 2>&1
+}
+
+wifi_low_latency_on() {
+  cmd wifi force-low-latency-mode enabled >/dev/null 2>&1
+  [ -w /proc/net/wlan/autoPerfCfg ] && echo "ForceEnable:1" > /proc/net/wlan/autoPerfCfg 2>/dev/null
+  [ -w /proc/net/wlan/setCAM ] && echo 1 > /proc/net/wlan/setCAM 2>/dev/null
+  echo "1" > "$WIFI_LL_FLAG"
+}
+
+wifi_low_latency_off() {
+  cmd wifi force-low-latency-mode disabled >/dev/null 2>&1
+  [ -w /proc/net/wlan/autoPerfCfg ] && echo "ForceEnable:0" > /proc/net/wlan/autoPerfCfg 2>/dev/null
+  [ -w /proc/net/wlan/setCAM ] && echo 0 > /proc/net/wlan/setCAM 2>/dev/null
+  echo "0" > "$WIFI_LL_FLAG"
+}
+
+apply_charge_speed() {
+  spd="${1:-fast}"
+  if [ "$spd" = "gentle" ]; then
+    echo 1500000 > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    echo 500000 > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+  else
+    echo 3000000 > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    echo 2200000 > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+  fi
+}
+
+get_charge_speed() {
+  CHARGE_SPEED=fast
+  [ -f "$CONF" ] && . "$CONF"
+  echo "${CHARGE_SPEED:-fast}"
+}
+
+get_hold_mode() {
+  HOLD_MODE=power_path
+  [ -f "$CONF" ] && . "$CONF"
+  [ "$HOLD_MODE" = "hard_pause" ] && echo "hard_pause" || echo "power_path"
+}
+
+write_conf() {
+  en="$1"; st="$2"; res="$3"; bp="$4"; spd="$5"; hmode="$6"
+  [ -z "$hmode" ] && hmode=$(get_hold_mode)
+  printf "ENABLED=%s\nSTOP_PCT=%s\nRESUME_PCT=%s\nMAX_TEMP=450\nBYPASS_FORCE=%s\nCHARGE_SPEED=%s\nHOLD_MODE=%s\n" \
+    "$en" "$st" "$res" "$bp" "${spd:-fast}" "$hmode" > "$CONF"
+}
+
+apply_charge_now() {
+  ENABLED=1; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; CHARGE_SPEED=fast; HOLD_MODE=power_path
+  [ -f "$CONF" ] && . "$CONF"
+  cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
+  usb_on=$(cat /sys/class/power_supply/charger/online 2>/dev/null)
+  [ -z "$cap" ] && cap=50
+  [ -z "$usb_on" ] && usb_on=0
+  if [ "$BYPASS_FORCE" = "1" ]; then
+    if [ "$HOLD_MODE" != "hard_pause" ] && [ "$cap" -ge 25 ] && [ "$usb_on" = "1" ]; then
+      echo "1" > "$HOLD_FLAG"
+      echo "0 0" > "$CMD_NODE" 2>/dev/null
+      echo 660000 > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+      echo 500000 > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+    elif [ "$cap" -ge 25 ]; then
+      echo "0" > "$HOLD_FLAG"
+      echo "0 1" > "$CMD_NODE" 2>/dev/null
+    else
+      echo "0" > "$HOLD_FLAG"
+      echo "0 0" > "$CMD_NODE" 2>/dev/null
+      apply_charge_speed "${CHARGE_SPEED:-fast}"
+    fi
+  elif [ "$ENABLED" != "1" ]; then
+    echo "0" > "$HOLD_FLAG"
+    echo "0 0" > "$CMD_NODE" 2>/dev/null
+    apply_charge_speed "${CHARGE_SPEED:-fast}"
+  elif [ "$HOLD_MODE" != "hard_pause" ] && [ "$cap" -ge "$STOP_PCT" ] && [ "$usb_on" = "1" ]; then
+    echo "1" > "$HOLD_FLAG"
+    echo "0 0" > "$CMD_NODE" 2>/dev/null
+    echo 660000 > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    echo 500000 > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+  elif [ "$cap" -ge "$STOP_PCT" ]; then
+    echo "0" > "$HOLD_FLAG"
+    echo "0 1" > "$CMD_NODE" 2>/dev/null
+  else
+    echo "0" > "$HOLD_FLAG"
+    echo "0 0" > "$CMD_NODE" 2>/dev/null
+    apply_charge_speed "${CHARGE_SPEED:-fast}"
+  fi
+}
+
+set_charge_on() {
+  stop="${1:-80}"
+  resume="${2:-70}"
+  spd="${3:-$(get_charge_speed)}"
+  hmode="${4:-$(get_hold_mode)}"
+  write_conf 1 "$stop" "$resume" 0 "$spd" "$hmode"
+  ensure_daemon
+  apply_charge_now
+}
+
+set_charge_gaming_bypass() {
+  spd="${1:-$(get_charge_speed)}"
+  hmode="${2:-$(get_hold_mode)}"
+  write_conf 1 80 70 1 "$spd" "$hmode"
+  ensure_daemon
+  apply_charge_now
+}
+
+set_charge_off() {
+  spd="${1:-$(get_charge_speed)}"
+  hmode="${2:-$(get_hold_mode)}"
+  write_conf 0 80 70 0 "$spd" "$hmode"
+  echo "0" > "$HOLD_FLAG"
+  echo "0 0" > "$CMD_NODE" 2>/dev/null
+  apply_charge_speed "$spd"
+}
+
+case "$1" in
+  preset)
+    case "$2" in
+      monitor)
+        stream_floor_on
+        wifi_low_latency_on
+        settings put global stay_on_while_plugged_in 3
+        settings put system screen_off_timeout 1800000
+        settings put system screen_brightness_mode 0
+        settings put system screen_brightness 165
+        settings put secure night_display_activated 0
+        set_charge_on 80 70 gentle power_path
+        echo "1" > "$MON_FLAG"
+        echo "monitor" > "$PRESET_FILE"
+        echo "PRESET=monitor"
+        ;;
+      gaming)
+        wifi_low_latency_on
+        settings put global stay_on_while_plugged_in 3
+        settings put system screen_off_timeout 1800000
+        settings put system screen_brightness_mode 0
+        settings put system screen_brightness 195
+        settings put secure night_display_activated 0
+        set_charge_gaming_bypass gentle power_path
+        gaming_boost_on
+        echo "0" > "$MON_FLAG"
+        echo "gaming" > "$PRESET_FILE"
+        echo "PRESET=gaming"
+        ;;
+      travel)
+        gaming_boost_off
+        wifi_low_latency_off
+        settings put global stay_on_while_plugged_in 0
+        settings put system screen_off_timeout 60000
+        settings put system screen_brightness_mode 1
+        settings put secure night_display_activated 0
+        wm density reset 2>/dev/null
+        set_charge_off fast power_path
+        echo "0" > "$MON_FLAG"
+        echo "travel" > "$PRESET_FILE"
+        echo "PRESET=travel"
+        ;;
+      media)
+        gaming_boost_off
+        wifi_low_latency_off
+        settings put global stay_on_while_plugged_in 0
+        settings put system screen_off_timeout 300000
+        settings put system screen_brightness_mode 0
+        settings put system screen_brightness 145
+        settings put secure night_display_activated 1
+        set_charge_on 80 70 gentle power_path
+        echo "0" > "$MON_FLAG"
+        echo "media" > "$PRESET_FILE"
+        echo "PRESET=media"
+        ;;
+      night)
+        gaming_boost_off
+        wifi_low_latency_off
+        settings put global stay_on_while_plugged_in 0
+        settings put system screen_off_timeout 60000
+        settings put system screen_brightness_mode 0
+        settings put system screen_brightness 50
+        settings put secure night_display_activated 1
+        set_charge_on 80 70 gentle hard_pause
+        echo "0" > "$MON_FLAG"
+        echo "night" > "$PRESET_FILE"
+        echo "PRESET=night"
+        ;;
+    esac
+    ;;
+  nightlight)
+    if [ "$2" = "on" ]; then
+      settings put secure night_display_activated 1
+    else
+      settings put secure night_display_activated 0
+    fi
+    ;;
+  autobright)
+    if [ "$2" = "on" ]; then
+      settings put system screen_brightness_mode 1
+    else
+      settings put system screen_brightness_mode 0
+    fi
+    ;;
+  wifi-adb)
+    if [ "$2" = "on" ]; then
+      setprop service.adb.tcp.port 5555
+    else
+      setprop service.adb.tcp.port -1
+    fi
+    stop adbd
+    start adbd
+    ;;
+  wifi-ll)
+    if [ "$2" = "on" ]; then
+      wifi_low_latency_on
+      echo "WIFI_LL=ON"
+    else
+      wifi_low_latency_off
+      echo "WIFI_LL=OFF"
+    fi
+    ;;
+  charge-speed)
+    spd="fast"
+    [ "$2" = "gentle" ] && spd="gentle"
+    ENABLED=0; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; HOLD_MODE=power_path
+    [ -f "$CONF" ] && . "$CONF"
+    write_conf "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${BYPASS_FORCE:-0}" "$spd" "${HOLD_MODE:-power_path}"
+    if [ "$(cat "$HOLD_FLAG" 2>/dev/null)" != "1" ]; then
+      apply_charge_speed "$spd"
+    fi
+    echo "CHARGE_SPEED=$spd"
+    ;;
+  hold-mode)
+    hmode="power_path"
+    [ "$2" = "hard_pause" ] && hmode="hard_pause"
+    ENABLED=1; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; CHARGE_SPEED=fast
+    [ -f "$CONF" ] && . "$CONF"
+    write_conf "${ENABLED:-1}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${BYPASS_FORCE:-0}" "${CHARGE_SPEED:-fast}" "$hmode"
+    ensure_daemon
+    apply_charge_now
+    echo "HOLD_MODE=$hmode"
+    ;;
+  reset-usb-drops)
+    echo "0" > "$USB_DROPS_FILE"
+    rm -f "$USB_LAST_DROP_FILE"
+    echo "USB_DROPS=0"
+    ;;
+  clean-ram)
+    am kill-all 2>/dev/null
+    sync
+    echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+    echo "CLEAN_RAM_OK"
+    ;;
+  dpi)
+    if [ "$2" = "240" ]; then
+      wm density 240 2>/dev/null
+      echo "DPI=240"
+    else
+      wm density reset 2>/dev/null
+      echo "DPI=280"
+    fi
+    ;;
+  charge)
+    case "$2" in
+      on)
+        set_charge_on "${3:-80}" "${4:-70}"
+        echo "CHARGE_LIMIT=ON (stop=${3:-80}%, resume=${4:-70}%, hw_cmd=$(cat $CMD_NODE))"
+        ;;
+      off)
+        set_charge_off
+        curp=$(cat "$PRESET_FILE" 2>/dev/null)
+        [ "$curp" = "night" ] && echo "custom" > "$PRESET_FILE"
+        echo "CHARGE_LIMIT=OFF (full 100% allowed, hw_cmd=$(cat $CMD_NODE))"
+        ;;
+      *)
+        ENABLED=0; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0
+        [ -f "$CONF" ] && . "$CONF"
+        echo "limit_enabled=$ENABLED stop=$STOP_PCT% resume=$RESUME_PCT% bypass_force=$BYPASS_FORCE hw_cmd=$(cat $CMD_NODE)"
+        ;;
+    esac
+    ;;
+  monitor)
+    case "$2" in
+      on)
+        "$0" preset monitor
+        echo "MONITOR_MODE=ON (stay_on=3, timeout=30m, charge_limit=80%, hw_cmd=$(cat $CMD_NODE))"
+        ;;
+      off)
+        "$0" preset travel
+        echo "MONITOR_MODE=OFF / TRAVEL_MODE (stay_on=0, timeout=1m, charge_limit=OFF 100%, hw_cmd=$(cat $CMD_NODE))"
+        ;;
+    esac
+    ;;
+  reset-stock)
+    "$0" preset travel >/dev/null
+    echo "RESET_STOCK_OK"
+    ;;
+  rollback-all)
+    gaming_boost_off
+    wifi_low_latency_off
+    apply_charge_speed fast
+    if [ -f "$PIDFILE" ]; then
+      kill -9 "$(cat "$PIDFILE")" 2>/dev/null
+      rm -f "$PIDFILE"
+    fi
+    pkill -9 -f "charge-limit-loop.sh" 2>/dev/null
+    rm -f /data/adb/service.d/98-digma-charge-limit.sh "$CONF" "$MON_FLAG" "$PRESET_FILE" "$WIFI_LL_FLAG" "$HOLD_FLAG" "$USB_DROPS_FILE" "$USB_LAST_DROP_FILE"
+    echo "0 0" > "$CMD_NODE" 2>/dev/null
+    [ -w /proc/driver/thermal/clabcct ] && echo "51000 1000 200000 5 2000 0 0 3000 0 1" > /proc/driver/thermal/clabcct 2>/dev/null
+    settings put global stay_on_while_plugged_in 0
+    settings put system screen_off_timeout 60000
+    settings put system screen_brightness_mode 1
+    settings put secure night_display_activated 0
+    wm density reset 2>/dev/null
+    echo "ROLLBACK_ALL_COMPLETE"
+    ;;
+  json-fast|json)
+    # Shared core telemetry collection; `json-fast` skips slow Binder IPC (`settings` / `wm`)
+    ENABLED=0; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; CHARGE_SPEED=fast; HOLD_MODE=power_path
+    [ -f "$CONF" ] && . "$CONF"
+    cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
+    vbat=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)
+    ibat=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)
+    vbus=$(cat /sys/class/power_supply/mtk-master-charger/voltage_now 2>/dev/null)
+    temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+    master_ua=$(cat /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null)
+    input_ua=$(cat /sys/class/power_supply/mtk-master-charger/input_current_limit 2>/dev/null)
+    master_ma=$(( ${master_ua:-0} / 1000 ))
+    input_ma=$(( ${input_ua:-0} / 1000 ))
+    usb_drops=$(cat "$USB_DROPS_FILE" 2>/dev/null)
+    case "$usb_drops" in ''|*[!0-9]*) usb_drops=0 ;; esac
+    usb_last_drop=$(head -n 1 "$USB_LAST_DROP_FILE" 2>/dev/null | tr -d '\r\n"')
+    ap_mc=$(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null)
+    [ -z "$ap_mc" ] && ap_mc=0
+    ap_temp_d=$((ap_mc / 100))
+    abcct_hdr=$(head -n 1 /proc/driver/thermal/clabcct 2>/dev/null)
+    abcct_lim=$(echo "$abcct_hdr" | awk '{print $1}')
+    abcct_min=$(echo "$abcct_hdr" | awk '{print $7}')
+    wifi_ll=$(cat "$WIFI_LL_FLAG" 2>/dev/null)
+    [ -z "$wifi_ll" ] && wifi_ll=0
+    hold_on=$(cat "$HOLD_FLAG" 2>/dev/null)
+    [ -z "$hold_on" ] && hold_on=0
+    cmd=$(cat "$CMD_NODE" 2>/dev/null)
+    usb_on=$(cat /sys/class/power_supply/charger/online 2>/dev/null)
+    pd_type=$(cat /sys/devices/platform/charger/pd_type 2>/dev/null)
+    gpu_b=$(cat /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null)
+    [ -z "$gpu_b" ] && gpu_b=0
+    adb_port=$(getprop service.adb.tcp.port 2>/dev/null)
+    wifi_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')
+    preset=$(cat "$PRESET_FILE" 2>/dev/null)
+    pid=$(cat "$PIDFILE" 2>/dev/null)
+    alive=0
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && alive=1
+    zram_kb=$(awk '/zram0/{print $3}' /proc/swaps 2>/dev/null)
+    [ -z "$zram_kb" ] && zram_kb=0
+    zram_mb=$((zram_kb / 1024))
+    ram_avail_kb=$(awk '/MemAvailable:/{print $2}' /proc/meminfo 2>/dev/null)
+    [ -z "$ram_avail_kb" ] && ram_avail_kb=0
+    ram_avail_mb=$((ram_avail_kb / 1024))
+    dura=$(getprop persist.vendor.duraspeed.app.on 2>/dev/null)
+    if [ ! -s "$GMS_CACHE" ]; then
+      dumpsys package com.google.android.gms 2>/dev/null | grep -m1 "versionName=" | sed 's/.*versionName=//' > "$GMS_CACHE"
+    fi
+    gms_ver=$(head -n 1 "$GMS_CACHE" 2>/dev/null | tr -d '\r\n"')
+
+    if [ "$1" = "json-fast" ]; then
+      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"daemon_alive":%s,"preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
+        "${cap:-0}" "${vbat:-0}" "${ibat:-0}" "${vbus:-0}" "${temp:-0}" "$ap_temp_d" "${abcct_lim:-2000}" "${abcct_min:-600}" "${CHARGE_SPEED:-fast}" "${HOLD_MODE:-power_path}" "$master_ma" "$input_ma" "$usb_drops" "$usb_last_drop" "$wifi_ll" "$hold_on" "${cmd:-0 0}" "${usb_on:-0}" "${pd_type:-USB}" \
+        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$alive" "${preset:-}" \
+        "${adb_port:-}" "${wifi_ip:-}" "$zram_mb" "$ram_avail_mb" "${dura:-0}" "${gms_ver:-GMS}"
+    else
+      stay_on=$(settings get global stay_on_while_plugged_in 2>/dev/null)
+      timeout_ms=$(settings get system screen_off_timeout 2>/dev/null)
+      night_l=$(settings get secure night_display_activated 2>/dev/null)
+      [ "$night_l" = "null" ] && night_l=0
+      auto_b=$(settings get system screen_brightness_mode 2>/dev/null)
+      [ "$auto_b" = "null" ] && auto_b=0
+      bright=$(settings get system screen_brightness 2>/dev/null)
+      [ "$bright" = "null" ] && bright=128
+      zen=$(settings get global zen_mode 2>/dev/null)
+      [ "$zen" = "null" ] && zen=0
+      dpi_line=$(wm density 2>/dev/null)
+      dpi=$(echo "$dpi_line" | grep "Override density:" | sed 's/[^0-9]//g')
+      [ -z "$dpi" ] && dpi=$(echo "$dpi_line" | grep "Physical density:" | sed 's/[^0-9]//g')
+      [ -z "$dpi" ] && dpi=280
+      if [ -z "$preset" ]; then
+        if [ "$BYPASS_FORCE" = "1" ]; then preset="gaming"
+        elif [ "$stay_on" = "3" ]; then preset="monitor"
+        elif [ "$ENABLED" = "0" ]; then preset="travel"
+        elif [ "$timeout_ms" = "300000" ]; then preset="media"
+        else preset="night"
+        fi
+      fi
+      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"dnd":%s,"daemon_alive":%s,"preset":"%s","stay_on":%s,"timeout_ms":%s,"dpi":%s,"night_light":%s,"auto_bright":%s,"brightness":%s,"wifi_adb_port":"%s","wifi_ip":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
+        "${cap:-0}" "${vbat:-0}" "${ibat:-0}" "${vbus:-0}" "${temp:-0}" "$ap_temp_d" "${abcct_lim:-2000}" "${abcct_min:-600}" "${CHARGE_SPEED:-fast}" "${HOLD_MODE:-power_path}" "$master_ma" "$input_ma" "$usb_drops" "$usb_last_drop" "$wifi_ll" "$hold_on" "${cmd:-0 0}" "${usb_on:-0}" "${pd_type:-USB}" \
+        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "${zen:-0}" "$alive" "$preset" \
+        "${stay_on:-0}" "${timeout_ms:-60000}" "$dpi" "${night_l:-0}" "${auto_b:-0}" "${bright:-128}" \
+        "${adb_port:-}" "${wifi_ip:-}" "$zram_mb" "$ram_avail_mb" "${dura:-0}" "${gms_ver:-GMS}"
+    fi
+    ;;
+  json-load)
+    # System load telemetry (invoked only while Load Monitor tab is visible)
+    cpu_stats=$(awk '
+      /^cpu /  { a=$2+$3+$4+$7+$8; t=a+$5+$6; ca=a; ct=t }
+      /^cpu[0-5] / { a=$2+$3+$4+$7+$8; t=a+$5+$6; la+=a; lt+=t }
+      /^cpu[6-7] / { a=$2+$3+$4+$7+$8; t=a+$5+$6; ba+=a; bt+=t }
+      END { printf "%d %d %d %d %d %d", ca, ct, la, lt, ba, bt }
+    ' /proc/stat 2>/dev/null)
+    set -- $cpu_stats
+    cpu_act=${1:-0}; cpu_tot=${2:-1}; a55_act=${3:-0}; a55_tot=${4:-1}; a75_act=${5:-0}; a75_tot=${6:-1}
+
+    c0_cur=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0)
+    c0_min=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo 0)
+    c6_cur=$(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq 2>/dev/null || echo 0)
+    c6_min=$(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null || echo 0)
+
+    gpu_u=$(cat /sys/kernel/ged/hal/gpu_utilization 2>/dev/null)
+    gpu_busy=$(echo "$gpu_u" | awk '{print $1+0}')
+    gpu_f_raw=$(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null)
+    gpu_freq_khz=$(echo "$gpu_f_raw" | awk '{print $2+0}')
+
+    mem_vals=$(awk '
+      /MemTotal:/     { mt=$2 }
+      /MemAvailable:/ { ma=$2 }
+      END { printf "%d %d", int(mt/1024), int(ma/1024) }
+    ' /proc/meminfo 2>/dev/null)
+    ram_tot=$(echo "$mem_vals" | awk '{print $1+0}')
+    ram_avl=$(echo "$mem_vals" | awk '{print $2+0}')
+
+    z_stat=$(cat /sys/block/zram0/mm_stat 2>/dev/null)
+    z_orig=$(echo "$z_stat" | awk '{printf "%d", $1/1048576}')
+    z_comp=$(echo "$z_stat" | awk '{printf "%d", $2/1048576}')
+    z_disk_mb=$(awk '{printf "%d", $1/1048576}' /sys/block/zram0/disksize 2>/dev/null)
+    [ -z "$z_disk_mb" ] && z_disk_mb=0
+
+    t_cpu=$(( $(cat /sys/class/thermal/thermal_zone5/temp 2>/dev/null || echo 0) / 100 ))
+    t_pmic=$(( $(cat /sys/class/thermal/thermal_zone6/temp 2>/dev/null || echo 0) / 100 ))
+    t_bat=$(( $(cat /sys/class/thermal/thermal_zone10/temp 2>/dev/null || echo 0) / 100 ))
+    t_ap=$(( $(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null || echo 0) / 100 ))
+    t_wifi=$(( $(cat /sys/class/thermal/thermal_zone29/temp 2>/dev/null || echo 0) / 100 ))
+
+    load1=$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo 0)
+    w_stat=$(cmd wifi status 2>/dev/null)
+    w_info=$(echo "$w_stat" | grep -m1 "WifiInfo:")
+    w_rssi=$(echo "$w_info" | sed -n 's/.*RSSI: *\([-0-9]*\).*/\1/p')
+    w_link=$(echo "$w_info" | sed -n 's/.*Link speed: *\([0-9]*\)Mbps.*/\1/p')
+    w_freq=$(echo "$w_info" | sed -n 's/.*Frequency: *\([0-9]*\)MHz.*/\1/p')
+    w_loss=$(echo "$w_stat" | awk '/lostTxPackets:/{print $2+0; exit}')
+
+    procs_json=$(top -b -n 1 -m 12 2>/dev/null | awk '
+      /^[[:space:]]*[0-9]+ / {
+        pid=$1; cpu=$9+0; cmd=$12
+        for(i=13;i<=NF;i++) cmd=cmd" "$i
+        if (cmd ~ /(top -b|digma-ctrl|app_process.*magisk)/) next
+        res=$6
+        rss_mb=0
+        if (res ~ /G$/) { gsub(/G/,"",res); rss_mb=int(res*1024) }
+        else if (res ~ /M$/) { gsub(/M/,"",res); rss_mb=int(res) }
+        else if (res ~ /K$/) { gsub(/K/,"",res); rss_mb=int(res/1024) }
+        gsub(/["\\]/, "", cmd)
+        if (length(cmd) > 44) cmd = substr(cmd, 1, 44)
+        n++
+        if (n <= 5) {
+          printf "%s{\"pid\":%s,\"cpu\":%.1f,\"rss_mb\":%d,\"name\":\"%s\"}", (n>1?",":""), pid, cpu, rss_mb, cmd
+        }
+      }
+    ')
+
+    printf '{"cpu_act":%s,"cpu_tot":%s,"a55_act":%s,"a55_tot":%s,"a75_act":%s,"a75_tot":%s,"c0_mhz":%s,"c0_min":%s,"c6_mhz":%s,"c6_min":%s,"gpu_busy":%s,"gpu_mhz":%s,"ram_tot":%s,"ram_avl":%s,"z_orig":%s,"z_comp":%s,"z_disk":%s,"t_cpu":%s,"t_pmic":%s,"t_bat":%s,"t_ap":%s,"t_wifi":%s,"load1":"%s","w_rssi":%s,"w_link":%s,"w_freq":%s,"w_loss":%s,"procs":[%s]}\n' \
+      "$cpu_act" "$cpu_tot" "$a55_act" "$a55_tot" "$a75_act" "$a75_tot" \
+      "$((c0_cur/1000))" "$((c0_min/1000))" "$((c6_cur/1000))" "$((c6_min/1000))" \
+      "${gpu_busy:-0}" "$((gpu_freq_khz/1000))" \
+      "$ram_tot" "$ram_avl" "${z_orig:-0}" "${z_comp:-0}" "$z_disk_mb" \
+      "$t_cpu" "$t_pmic" "$t_bat" "$t_ap" "$t_wifi" "${load1:-0}" \
+      "${w_rssi:-0}" "${w_link:-0}" "${w_freq:-0}" "${w_loss:-0}" "$procs_json"
+    ;;
+  status|*)
+    ENABLED=0; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; CHARGE_SPEED=fast; HOLD_MODE=power_path
+    [ -f "$CONF" ] && . "$CONF"
+    mon=$(cat "$MON_FLAG" 2>/dev/null || echo 0)
+    preset=$(cat "$PRESET_FILE" 2>/dev/null || echo custom)
+    wifi_ll=$(cat "$WIFI_LL_FLAG" 2>/dev/null || echo 0)
+    hold_on=$(cat "$HOLD_FLAG" 2>/dev/null || echo 0)
+    usb_drops=$(cat "$USB_DROPS_FILE" 2>/dev/null || echo 0)
+    usb_last_drop=$(head -n 1 "$USB_LAST_DROP_FILE" 2>/dev/null | tr -d '\r\n"')
+    cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
+    cur=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)
+    vbat=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)
+    vbus=$(cat /sys/class/power_supply/mtk-master-charger/voltage_now 2>/dev/null)
+    master_ua=$(cat /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null || echo 0)
+    input_ua=$(cat /sys/class/power_supply/mtk-master-charger/input_current_limit 2>/dev/null || echo 0)
+    temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+    ap_mc=$(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null || echo 0)
+    abcct_hdr=$(head -n 1 /proc/driver/thermal/clabcct 2>/dev/null)
+    cmd=$(cat "$CMD_NODE" 2>/dev/null)
+    pid=$(cat "$PIDFILE" 2>/dev/null)
+    alive="stopped"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && alive="running (pid=$pid)"
+    echo "Battery: ${cap}% | Vbat=${vbat}uV | Ibat=${cur}uA | Vbus=${vbus}mV | Temp=${temp}/10 C | AP=${ap_mc}mC"
+    echo "HW Charge Switch (current_cmd): $cmd (0 1=paused, 0 0=charging) | hold=$hold_on | hold_mode=$HOLD_MODE | speed=$CHARGE_SPEED | master=$((master_ua/1000))mA | ilim=$((input_ua/1000))mA | usb_drops=${usb_drops}${usb_last_drop:+@$usb_last_drop} | bypass_force=$BYPASS_FORCE"
+    echo "Charge Limit: enabled=$ENABLED (stop=${STOP_PCT}%, resume=${RESUME_PCT}%, max_temp=${MAX_TEMP}/10 C) | abcct=[$abcct_hdr] | Daemon: $alive"
+    echo "Preset: $preset | Monitor Mode: $mon | Wi-Fi LL: $wifi_ll | stay_on=$(settings get global stay_on_while_plugged_in) | timeout=$(settings get system screen_off_timeout)ms"
+    ;;
+esac

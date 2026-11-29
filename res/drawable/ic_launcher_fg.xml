@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Machined faceplate -->
+    <path
+        android:fillColor="#F3F5F7"
+        android:strokeColor="#B8C2CE"
+        android:strokeWidth="2"
+        android:pathData="M30,26h48a6,6 0 0,1 6,6v44a6,6 0 0,1 -6,6h-48a6,6 0 0,1 -6,-6v-44a6,6 0 0,1 6,-6z" />
+    <!-- Top-right emerald hardware LED -->
+    <path
+        android:fillColor="#0F5C4D"
+        android:pathData="M71,36a4,4 0 1,0 8,0a4,4 0 1,0 -8,0z" />
+    <!-- Segmented hardware power gauge bar -->
+    <path
+        android:fillColor="#0F5C4D"
+        android:pathData="M33,48h7v14h-7z" />
+    <path
+        android:fillColor="#0F5C4D"
+        android:pathData="M43,48h7v14h-7z" />
+    <path
+        android:fillColor="#0F5C4D"
+        android:pathData="M53,48h7v14h-7z" />
+    <path
+        android:fillColor="#0F5C4D"
+        android:pathData="M63,48h7v14h-7z" />
+    <path
+        android:fillColor="#C5CDD6"
+        android:pathData="M73,48h5v14h-5z" />
+    <!-- Subtle bottom machined baseline -->
+    <path
+        android:fillColor="#171C22"
+        android:pathData="M33,69h28v3h-28z" />
+</vector>

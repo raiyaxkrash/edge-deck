@@ -1,0 +1,12 @@
+# Build artifacts & local keys
+build/
+*.apk
+*.ap_
+*.dex
+*.class
+*.idsig
+*.keystore
+*.jks
+.env
+.DS_Store
+Thumbs.db

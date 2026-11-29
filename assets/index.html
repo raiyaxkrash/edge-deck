@@ -1,0 +1,1776 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Edge Deck</title>
+  <style>
+    :root {
+      --canvas: #E6E9ED;
+      --faceplate: #F3F5F7;
+      --recessed: #D9DFE6;
+      --border: #C5CDD6;
+      --bevel: #B6C0CC;
+      --ink: #171C22;
+      --muted: #55606E;
+      --accent: #0F5C4D;
+      --accent-soft: #DCEBE7;
+      --accent-ink: #FFFFFF;
+      --game: #1D4E89;
+      --game-soft: #DDE8F4;
+      --warn: #B45309;
+      --warn-soft: #F6E6D4;
+      --switch-off: #B6C0CC;
+      --knob: #FFFFFF;
+      --err: #B91C1C;
+      --err-soft: #FDE8E8;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+    }
+
+    html.theme-dark, body.theme-dark {
+      --canvas: #191D23;
+      --faceplate: #222830;
+      --recessed: #13171C;
+      --border: #323B47;
+      --bevel: #0E1116;
+      --ink: #ECF0F4;
+      --muted: #93A0B0;
+      --accent: #27A68C;
+      --accent-soft: #17342F;
+      --accent-ink: #0E1615;
+      --game: #5899E2;
+      --game-soft: #18293D;
+      --warn: #E09132;
+      --warn-soft: #332515;
+      --switch-off: #3E4856;
+      --knob: #ECF0F4;
+      --err: #F87171;
+      --err-soft: #3A1919;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--canvas);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Roboto", "Inter", system-ui, -apple-system, sans-serif;
+      transition: background 240ms var(--ease-out), color 240ms var(--ease-out);
+      overflow-x: hidden;
+    }
+
+    .app {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 13px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .tab-nums { font-variant-numeric: tabular-nums; }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .brand-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 220ms var(--ease-out), color 220ms var(--ease-out), transform 140ms var(--ease-out);
+    }
+    .status-pill:active { transform: scale(0.97); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; transition: background 220ms var(--ease-out); }
+
+    .theme-switch {
+      display: inline-flex;
+      background: var(--recessed);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 200ms var(--ease-out), color 200ms var(--ease-out);
+    }
+    .theme-btn.active {
+      background: var(--faceplate);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--faceplate);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 1px 0 var(--bevel);
+      transition: transform 140ms var(--ease-out), background 200ms var(--ease-out);
+    }
+    .icon-btn:active { transform: translateY(1px) scale(0.95); box-shadow: none; }
+    .icon-btn.spinning svg { transition: transform 520ms var(--ease-spring); transform: rotate(360deg); }
+
+    .root-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--err-soft);
+      border: 1px solid var(--err);
+      color: var(--err);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .root-banner.show { display: block; }
+
+    /* Sliding Pill Top Tab Bar */
+    .nav-bar {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 4px;
+      background: var(--recessed);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .nav-indicator {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      bottom: 4px;
+      border-radius: 8px;
+      background: var(--faceplate);
+      box-shadow: 0 1px 0 var(--bevel), 0 2px 6px rgba(0, 0, 0, 0.08);
+      transition: transform 280ms var(--ease-out), width 280ms var(--ease-out);
+      z-index: 0;
+      pointer-events: none;
+    }
+    .nav-tab {
+      position: relative;
+      z-index: 1;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 8px;
+      min-height: 40px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: color 200ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+    .nav-tab:active { transform: scale(0.98); }
+    .nav-tab.active { color: var(--ink); }
+    .nav-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--canvas);
+      color: var(--muted);
+      transition: background 220ms var(--ease-out), color 220ms var(--ease-out);
+    }
+    .nav-tab.active .nav-badge { background: var(--accent-soft); color: var(--accent); }
+
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active {
+      display: flex;
+      animation: paneIn 240ms var(--ease-out);
+    }
+    @keyframes paneIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Surfaces & Grids */
+    .panel {
+      background: var(--faceplate);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      transition: background 240ms var(--ease-out), border-color 240ms var(--ease-out);
+    }
+    .well {
+      background: var(--recessed);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+      transition: background 240ms var(--ease-out), border-color 240ms var(--ease-out);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+
+    .explain-box {
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--recessed);
+      border-left: 3px solid var(--accent);
+      font-size: 12.5px;
+      line-height: 1.42;
+      color: var(--ink);
+    }
+    .explain-box strong { color: var(--accent); }
+    .explain-sub { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+
+    /* Physical ВКЛ / ВЫКЛ Rocker Switch */
+    .onoff-wrap { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .onoff-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      min-width: 34px;
+      text-align: right;
+      color: var(--muted);
+      transition: color 200ms var(--ease-out);
+    }
+    .is-on .onoff-lbl { color: var(--accent); }
+    .is-on.warm .onoff-lbl { color: var(--warn); }
+
+    .switch-track {
+      position: relative;
+      width: 46px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--switch-off);
+      border: 1px solid var(--border);
+      transition: background 220ms var(--ease-out), border-color 220ms var(--ease-out);
+      flex-shrink: 0;
+    }
+    .is-on .switch-track { background: var(--accent); border-color: var(--accent); }
+    .is-on.warm .switch-track { background: var(--warn); border-color: var(--warn); }
+    .switch-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--knob);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      transition: transform 250ms var(--ease-spring);
+    }
+    .is-on .switch-knob { transform: translateX(20px); }
+
+    /* Master Deck ON/OFF Banner */
+    .panel-head-switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .deck-master-bar {
+      border-left: 3px solid var(--switch-off);
+      transition: border-left-color 240ms var(--ease-out), background 240ms var(--ease-out);
+    }
+    .deck-master-bar.is-on { border-left-color: var(--accent); }
+
+    .master-switch-btn {
+      border: 1px solid var(--border);
+      background: var(--recessed);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 5px 10px 5px 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 700;
+      transition: background 220ms var(--ease-out), border-color 220ms var(--ease-out), transform 130ms var(--ease-out);
+    }
+    .master-switch-btn:active { transform: scale(0.96); }
+    .master-switch-btn.is-on { background: var(--accent-soft); border-color: var(--accent); }
+
+    /* Scenario Grid Transition when Deck is OFF */
+    .deck-scenarios {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 260ms var(--ease-out), transform 280ms var(--ease-out);
+    }
+    .deck-scenarios.deck-paused {
+      opacity: 0.62;
+      transform: scale(0.992);
+    }
+
+    /* Scenario Keys */
+    .preset-key {
+      border: 1px solid var(--border);
+      background: var(--faceplate);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: left;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+      min-height: 104px;
+      box-shadow: 0 3px 0 var(--bevel);
+      transition: transform 160ms var(--ease-spring), box-shadow 160ms var(--ease-out), border-color 200ms var(--ease-out), background 200ms var(--ease-out);
+    }
+    .preset-key.compact { min-height: 92px; padding: 11px 13px; }
+    .preset-key:active { transform: translateY(2px) scale(0.985); box-shadow: 0 1px 0 var(--bevel); }
+    .preset-key.active {
+      background: var(--accent-soft);
+      border: 2px solid var(--accent);
+      transform: translateY(2px);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .preset-key.active.is-game { background: var(--game-soft); border-color: var(--game); }
+    .preset-key.active.is-travel { background: var(--warn-soft); border-color: var(--warn); }
+
+    .key-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+    .key-led {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--switch-off);
+      transition: background 200ms var(--ease-out), transform 220ms var(--ease-spring);
+    }
+    .preset-key.active .key-led { background: var(--accent); transform: scale(1.18); }
+    .preset-key.active.is-game .key-led { background: var(--game); }
+    .preset-key.active.is-travel .key-led { background: var(--warn); }
+
+    .key-title { font-size: 15.5px; font-weight: 700; line-height: 1.2; }
+    .preset-key.compact .key-title { font-size: 14px; }
+    .key-desc { font-size: 12px; color: var(--muted); line-height: 1.33; }
+    .tag-row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .mini-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--recessed);
+      color: var(--muted);
+    }
+    .preset-key.active .mini-tag { color: var(--ink); }
+
+    /* Hardware Toggle Cards with Sliding ВКЛ/ВЫКЛ Switch */
+    .hw-toggle {
+      border: 1px solid var(--border);
+      background: var(--faceplate);
+      border-radius: 11px;
+      padding: 9px 11px;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      min-height: 54px;
+      box-shadow: 0 2px 0 var(--bevel);
+      transition: background 200ms var(--ease-out), border-color 200ms var(--ease-out), transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+    }
+    .hw-toggle:active { transform: translateY(1px) scale(0.985); box-shadow: none; }
+    .hw-toggle.is-on { background: var(--accent-soft); border-color: var(--accent); transform: translateY(1px); box-shadow: none; }
+    .hw-toggle.is-on.warm { background: var(--warn-soft); border-color: var(--warn); }
+    .hw-toggle-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hw-toggle-name { font-size: 12.5px; font-weight: 700; }
+    .hw-toggle-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Smooth CSS Grid Accordions (0fr -> 1fr) */
+    .accordion {
+      border: 1px solid var(--border);
+      background: var(--faceplate);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .acc-head {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 180ms var(--ease-out);
+    }
+    .acc-head:active { background: rgba(128, 128, 128, 0.06); }
+    .acc-title-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .acc-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .acc-sub { font-size: 12px; color: var(--muted); }
+    .acc-chevron {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--recessed);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 280ms var(--ease-spring);
+      flex-shrink: 0;
+      font-size: 14px;
+    }
+    .accordion.open .acc-chevron { transform: rotate(180deg); }
+    .acc-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 280ms var(--ease-out), border-top-color 220ms var(--ease-out);
+      border-top: 1px solid transparent;
+    }
+    .accordion.open .acc-body {
+      grid-template-rows: 1fr;
+      border-top-color: var(--border);
+    }
+    .acc-overflow { overflow: hidden; }
+    .acc-inner {
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 220ms var(--ease-out), transform 240ms var(--ease-out);
+    }
+    .accordion.open .acc-inner { opacity: 1; transform: translateY(0); }
+
+    /* Power Tab */
+    .power-hero {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    .gauge-box { padding: 11px 13px; display: flex; flex-direction: column; gap: 9px; }
+    .gauge-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .bat-pct { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+    .bat-shell-wrap { display: flex; align-items: center; gap: 4px; }
+    .bat-shell {
+      display: flex;
+      gap: 3px;
+      padding: 4px;
+      border-radius: 6px;
+      border: 2px solid var(--ink);
+      background: var(--faceplate);
+    }
+    .bat-cell {
+      width: 9px;
+      height: 20px;
+      border-radius: 2px;
+      background: var(--recessed);
+      transition: background 220ms var(--ease-out);
+    }
+    .bat-cap { width: 4px; height: 11px; border-radius: 0 3px 3px 0; background: var(--ink); }
+    .schematic-svg { width: 100%; height: 52px; }
+    .flow-caption { font-size: 12px; color: var(--muted); text-align: center; }
+
+    .stat-tile { padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; }
+    .stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .stat-lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 19px; font-weight: 700; line-height: 1.15; }
+    .stat-sub { font-size: 11.5px; color: var(--muted); }
+
+    .seg-bar { padding: 3px; display: grid; gap: 3px; transition: opacity 220ms var(--ease-out); }
+    .seg-bar.dimmed { opacity: 0.45; pointer-events: none; }
+    .seg-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg-4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-6 { grid-template-columns: repeat(6, 1fr); }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      min-height: 38px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 180ms var(--ease-out), color 180ms var(--ease-out), transform 110ms var(--ease-out);
+    }
+    .seg-btn:active { transform: scale(0.96); }
+    .seg-btn.active { background: var(--accent); color: var(--accent-ink); }
+    .seg-btn.game-active { background: var(--game); color: #FFFFFF; }
+    .seg-btn.warn-active { background: var(--warn); color: #FFFFFF; }
+
+    /* Load Monitor Bars & Processes */
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 420ms var(--ease-out);
+    }
+    .bar-fill.game { background: var(--game); }
+    .bar-fill.warn { background: var(--warn); }
+
+    .proc-list { display: flex; flex-direction: column; gap: 6px; }
+    .proc-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 12px;
+      align-items: center;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: var(--recessed);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .proc-name { font-weight: 600; word-break: break-word; }
+
+    /* Dock & Buttons */
+    .dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .dock-group { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .btn-primary, .btn-secondary {
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 44px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 130ms var(--ease-out), opacity 160ms var(--ease-out);
+    }
+    .btn-primary { border: 0; background: var(--accent); color: var(--accent-ink); }
+    .btn-secondary { border: 1px solid var(--border); background: var(--recessed); color: var(--ink); }
+    .btn-reset {
+      border: 1.5px solid var(--warn);
+      background: transparent;
+      color: var(--warn);
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 44px;
+      padding: 0 13px;
+      cursor: pointer;
+      transition: background 180ms var(--ease-out), color 180ms var(--ease-out), transform 130ms var(--ease-out);
+    }
+    .btn-reset.confirming { background: var(--warn); color: #FFFFFF; }
+    .btn-primary:active, .btn-secondary:active, .btn-reset:active { transform: scale(0.97); opacity: 0.88; }
+
+    .footer-note {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 2px 2px 0;
+      flex-wrap: wrap;
+    }
+
+    .busy { opacity: 0.72; pointer-events: none; }
+
+    @media (max-width: 820px) {
+      .nav-bar, .grid-2, .grid-3, .grid-4, .power-hero { grid-template-columns: 1fr; }
+      .nav-indicator { display: none; }
+      .nav-tab.active { background: var(--faceplate); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="header">
+      <div class="brand-row">
+        <span class="brand-title">Edge Deck</span>
+        <span id="rootSubtitle" class="brand-sub">Digma Pro Edge · v2.1.0</span>
+      </div>
+      <div class="header-actions">
+        <button id="statusPill" class="status-pill tab-nums" type="button">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="statusText">Загрузка...</span>
+        </button>
+        <div class="theme-switch" role="group" aria-label="Тема панели">
+          <button id="themeLight" class="theme-btn active" type="button">Алюминий</button>
+          <button id="themeDark" class="theme-btn" type="button">Графит</button>
+        </div>
+        <button id="btnRefresh" class="icon-btn" type="button" aria-label="Обновить">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="rootBanner" class="root-banner">
+      Нет доступа суперпользователя. Откройте Magisk → Суперпользователь и разрешите права для Edge Deck.
+    </div>
+
+    <nav id="navBar" class="nav-bar" role="tablist">
+      <div id="navIndicator" class="nav-indicator"></div>
+      <button class="nav-tab active" data-tab="deck" type="button">
+        <span>Пульт</span>
+        <span id="badgePreset" class="nav-badge">--</span>
+      </button>
+      <button class="nav-tab" data-tab="power" type="button">
+        <span>Питание</span>
+        <span id="badgePower" class="nav-badge tab-nums">--%</span>
+      </button>
+      <button class="nav-tab" data-tab="load" type="button">
+        <span>Нагрузка</span>
+        <span id="badgeLoad" class="nav-badge tab-nums">CPU --%</span>
+      </button>
+      <button class="nav-tab" data-tab="system" type="button">
+        <span>Звук и справка</span>
+        <span id="badgeAudio" class="nav-badge">ВЫКЛ</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: ПУЛЬТ -->
+    <section id="tab-deck" class="tab-pane active">
+      <!-- Master Deck ON/OFF Switch -->
+      <div id="deckMasterBar" class="panel panel-head-switch deck-master-bar is-on">
+        <div>
+          <div style="font-size:15px; font-weight:700;">Пульт управления планшетом</div>
+          <div id="deckMasterSub" class="stat-sub">Включён · выберите готовый сценарий или выключите пульт для обычного режима</div>
+        </div>
+        <button id="masterDeckSwitch" type="button" class="master-switch-btn is-on">
+          <span>Пульт</span>
+          <span class="onoff-lbl">ВКЛ</span>
+          <span class="switch-track"><span class="switch-knob"></span></span>
+        </button>
+      </div>
+
+      <div id="deckScenarios" class="deck-scenarios">
+        <div class="grid-2">
+          <button type="button" data-preset="monitor" class="preset-key">
+            <div class="key-top">
+              <span class="key-title">Второй монитор ПК</span>
+              <span class="key-led"></span>
+            </div>
+            <div class="key-desc">Экран 30 мин, яркость 65%, бережный заряд до 80% с удержанием от кабеля (~0 мА) и приоритетом Wi-Fi.</div>
+            <div class="tag-row">
+              <span class="mini-tag">80% · 1.5 А</span>
+              <span class="mini-tag">От кабеля</span>
+              <span class="mini-tag">Приоритет Wi-Fi</span>
+            </div>
+          </button>
+
+          <button type="button" data-preset="gaming" class="preset-key is-game">
+            <div class="key-top">
+              <span class="key-title">Игры от розетки (без нагрева)</span>
+              <span class="key-led"></span>
+            </div>
+            <div class="key-desc">Удерживает заряд (от 25%) напрямую от кабеля, бережный ток 1.5 А, буст CPU/GPU, очистка ОЗУ и тихий режим.</div>
+            <div class="tag-row">
+              <span class="mini-tag">Bypass от 25% · 1.5 А</span>
+              <span class="mini-tag">От кабеля</span>
+              <span class="mini-tag">CPU/GPU буст</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="grid-3">
+          <button type="button" data-preset="travel" class="preset-key compact is-travel">
+            <div class="key-top">
+              <span class="key-title">В дорогу (до 100%)</span>
+              <span class="key-led"></span>
+            </div>
+            <div class="key-desc">Лимит снят: быстрая зарядка PD 20 Вт до 100%, автояркость и 1 мин таймаут.</div>
+            <div class="tag-row">
+              <span class="mini-tag">100% · Быстрая 20 Вт</span>
+            </div>
+          </button>
+
+          <button type="button" data-preset="media" class="preset-key compact">
+            <div class="key-top">
+              <span class="key-title">YouTube и чтение</span>
+              <span class="key-led"></span>
+            </div>
+            <div class="key-desc">Тёплый свет, 5 мин экран, речь DSP и бережный лимит 80% от кабеля.</div>
+            <div class="tag-row">
+              <span class="mini-tag">80% · 1.5 А</span>
+              <span class="mini-tag">От кабеля</span>
+            </div>
+          </button>
+
+          <button type="button" data-preset="night" class="preset-key compact">
+            <div class="key-top">
+              <span class="key-title">Ночь у розетки</span>
+              <span class="key-led"></span>
+            </div>
+            <div class="key-desc">Мин. яркость, тёплый фильтр, заряд 1.5 А до 80% и полная пауза 0 1 на ночь.</div>
+            <div class="tag-row">
+              <span class="mini-tag">80% · 1.5 А</span>
+              <span class="mini-tag">Пауза 0 1</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Explicit ВКЛ/ВЫКЛ Switches -->
+      <div class="grid-4">
+        <button id="tglNightLight" type="button" class="hw-toggle warm">
+          <div class="hw-toggle-text">
+            <span class="hw-toggle-name">Тёплый экран</span>
+            <span id="subNightLight" class="hw-toggle-sub">Выключен</span>
+          </div>
+          <div class="onoff-wrap">
+            <span id="lblNightLight" class="onoff-lbl">ВЫКЛ</span>
+            <span class="switch-track"><span class="switch-knob"></span></span>
+          </div>
+        </button>
+
+        <button id="tglAutoBright" type="button" class="hw-toggle">
+          <div class="hw-toggle-text">
+            <span class="hw-toggle-name">Автояркость</span>
+            <span id="subAutoBright" class="hw-toggle-sub">Ручная</span>
+          </div>
+          <div class="onoff-wrap">
+            <span id="lblAutoBright" class="onoff-lbl">ВЫКЛ</span>
+            <span class="switch-track"><span class="switch-knob"></span></span>
+          </div>
+        </button>
+
+        <button id="tglWifiAdb" type="button" class="hw-toggle">
+          <div class="hw-toggle-text">
+            <span class="hw-toggle-name">Отладка по Wi-Fi</span>
+            <span id="subWifiAdb" class="hw-toggle-sub tab-nums">Порт 5555 выкл</span>
+          </div>
+          <div class="onoff-wrap">
+            <span id="lblWifiAdb" class="onoff-lbl">ВЫКЛ</span>
+            <span class="switch-track"><span class="switch-knob"></span></span>
+          </div>
+        </button>
+
+        <button id="tglWifiLl" type="button" class="hw-toggle">
+          <div class="hw-toggle-text">
+            <span class="hw-toggle-name">Приоритет Wi-Fi</span>
+            <span id="subWifiLl" class="hw-toggle-sub">Обычный</span>
+          </div>
+          <div class="onoff-wrap">
+            <span id="lblWifiLl" class="onoff-lbl">ВЫКЛ</span>
+            <span class="switch-track"><span class="switch-knob"></span></span>
+          </div>
+        </button>
+      </div>
+
+      <div class="panel dock">
+        <div class="dock-group">
+          <button id="btnArtemis" type="button" class="btn-primary">Открыть Artemis (Второй экран)</button>
+          <button id="btnYouTube" type="button" class="btn-secondary">Открыть YouTube</button>
+        </div>
+
+        <div class="dock-group">
+          <span style="font-size:12.5px; color:var(--muted);">Масштаб:</span>
+          <div class="well seg-bar seg-2 tab-nums" style="width:170px;">
+            <button type="button" data-dpi="280" class="seg-btn" style="min-height:34px;padding:4px 8px;">Обычный (280)</button>
+            <button type="button" data-dpi="240" class="seg-btn" style="min-height:34px;padding:4px 8px;">Мелкий (240)</button>
+          </div>
+        </div>
+
+        <button id="btnReset" type="button" class="btn-reset">Сбросить в сток</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: ПИТАНИЕ (6-step limit bar preserved: 70..100%) -->
+    <section id="tab-power" class="tab-pane">
+      <div class="panel power-hero">
+        <div class="well gauge-box">
+          <div class="gauge-top">
+            <div id="batPct" class="bat-pct tab-nums">--%</div>
+            <div class="bat-shell-wrap">
+              <div id="batShell" class="bat-shell"></div>
+              <div class="bat-cap"></div>
+            </div>
+          </div>
+          <svg class="schematic-svg" viewBox="0 0 280 58" fill="none">
+            <rect x="6" y="24" width="11" height="12" rx="1.5" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="17" y="20" width="24" height="20" rx="3.5" stroke="currentColor" stroke-width="1.8"/>
+            <line x1="23" y1="27" x2="33" y2="27" stroke="var(--muted)" stroke-width="1.5"/>
+            <line x1="23" y1="33" x2="33" y2="33" stroke="var(--muted)" stroke-width="1.5"/>
+            <rect x="132" y="15" width="14" height="4" rx="1" fill="var(--muted)"/>
+            <rect x="124" y="19" width="30" height="33" rx="3.5" stroke="var(--muted)" stroke-width="1.8"/>
+            <rect id="svgCellFill" x="128" y="27" width="22" height="21" rx="1.5" fill="var(--muted)" opacity="0.4"/>
+            <rect x="220" y="14" width="52" height="34" rx="4.5" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="226" y="19" width="40" height="24" rx="1.5" stroke="var(--muted)" stroke-width="1.3"/>
+            <path id="pathBypass" d="M 46 30 L 95 30 Q 106 30 106 19 L 106 13 Q 106 6 116 6 L 162 6 Q 172 6 172 13 L 172 19 Q 172 30 183 30 L 214 30"
+                  stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.15"/>
+            <polyline id="arrowBypass" points="208,24 215,30 208,36"
+                  stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.15"/>
+            <path id="pathCharge" d="M 46 30 L 118 30" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" opacity="0"/>
+            <polyline id="arrowCharge" points="112,24 119,30 112,36" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+            <path id="pathBattOut" d="M 159 30 L 214 30" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <polyline id="arrowBattOut" points="208,25 214,30 208,35" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+          </svg>
+          <div id="flowCaption" class="flow-caption">Чтение датчиков контроллера...</div>
+        </div>
+
+        <div class="grid-2 tab-nums">
+          <div class="well stat-tile">
+            <span class="stat-lbl">Ток через батарею</span>
+            <span id="readAmp" class="stat-val">-- А</span>
+            <span id="readWatt" class="stat-sub">Мощность: -- Вт</span>
+          </div>
+          <div class="well stat-tile">
+            <span class="stat-lbl">Вход кабеля USB-C</span>
+            <span id="readVbus" class="stat-val">-- В</span>
+            <span id="readBusLim" class="stat-sub">Шина: -- / -- мА</span>
+          </div>
+          <div class="well stat-tile">
+            <span class="stat-lbl">Нагрев батареи</span>
+            <span id="readTemp" class="stat-val">-- °C</span>
+            <span id="readApTemp" class="stat-sub">Плата AP: -- °C</span>
+          </div>
+          <div class="well stat-tile">
+            <span class="stat-lbl">Напряжение ячейки</span>
+            <span id="readVbat" class="stat-val">-- В</span>
+            <span id="readHoldState" class="stat-sub">Режим: --</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="panel-head-switch">
+          <div>
+            <span style="font-size:14px; font-weight:700;">Ограничение максимального заряда</span>
+            <div id="limitHint" class="stat-sub tab-nums">Возобновит заряд при падении до 70%</div>
+          </div>
+          <button id="powerPresetChip" type="button" class="mini-tag" style="border:1px solid var(--border); padding:5px 10px; cursor:pointer; font-size:11.5px;">Сценарий: --</button>
+        </div>
+        <div id="limitBar" class="well seg-bar seg-6 tab-nums">
+          <button type="button" data-limit="70" class="seg-btn">70%</button>
+          <button type="button" data-limit="75" class="seg-btn">75%</button>
+          <button type="button" data-limit="80" class="seg-btn">80%</button>
+          <button type="button" data-limit="85" class="seg-btn">85%</button>
+          <button type="button" data-limit="90" class="seg-btn">90%</button>
+          <button type="button" data-limit="100" class="seg-btn">100% (без лимита)</button>
+        </div>
+      </div>
+
+      <div class="accordion open">
+        <button class="acc-head" type="button">
+          <div class="acc-title-wrap">
+            <span class="acc-title">Тонкие настройки заряда и удержания <span id="accHoldBadge" class="mini-tag">--</span></span>
+            <span class="acc-sub">Нажмите, чтобы плавно свернуть или выбрать мощность до порога и режим удержания</span>
+          </div>
+          <span class="acc-chevron">▾</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-overflow">
+            <div class="acc-inner">
+              <div class="explain-box">
+                <strong>Как работает питание от кабеля (~0 мА):</strong> когда заряд доходит до лимита (например, 80%), контроллер не гоняет батарею циклами «разряд до 70% → заряд до 80%», а подаёт ровно столько тока, сколько ест экран и система. Через аккумулятор течёт ~0 мА.
+                <span class="explain-sub">В режиме «Полная пауза» заряд полностью отсекается и планшет живёт от батареи до падения к стартовому порогу.</span>
+              </div>
+              <div class="grid-2">
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <span class="stat-lbl">Мощность зарядки до порога</span>
+                  <div id="speedBar" class="well seg-bar seg-2 tab-nums">
+                    <button type="button" data-speed="fast" class="seg-btn">Быстрая · PD 20 Вт</button>
+                    <button type="button" data-speed="gentle" class="seg-btn">Бережная · 1.5 А (холодная)</button>
+                  </div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <span class="stat-lbl">Поведение после достижения лимита</span>
+                  <div id="holdBar" class="well seg-bar seg-2 tab-nums">
+                    <button type="button" data-hold="power_path" class="seg-btn">Питание от кабеля (~0 мА)</button>
+                    <button type="button" data-hold="hard_pause" class="seg-btn">Полная пауза (разряд)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion">
+        <button class="acc-head" type="button">
+          <div class="acc-title-wrap">
+            <span class="acc-title">Диагностика кабеля и термозащиты <span id="accCableBadge" class="mini-tag tab-nums">USB: 0 обрывов</span></span>
+            <span class="acc-sub">Счётчик отсоединений кабеля USB-C и порог штатного термоконтроля MediaTek</span>
+          </div>
+          <span class="acc-chevron">▾</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-overflow">
+            <div class="acc-inner">
+              <div class="explain-box">
+                <strong>Зачем это нужно:</strong> если кабель отходит или блок питания на секунду сбрасывает напряжение, счётчик обрывов зафиксирует точное время сбоя. Также демон не даёт штатной термозащите MediaTek ронять ток зарядки в 0 при включённом экране.
+              </div>
+              <div class="dock">
+                <span id="cableDiagText" class="tab-nums" style="font-size:13px;">Обрывы USB-C: 0 · Нижний порог термо: 0.6 А</span>
+                <button id="btnUsbDrops" type="button" class="btn-secondary" style="min-height:38px;">Сбросить счётчик обрывов</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: НАГРУЗКА -->
+    <section id="tab-load" class="tab-pane">
+      <div class="panel panel-head-switch">
+        <div style="font-size:12.5px; line-height:1.4;">
+          <strong>Живой монитор нагрузки системы.</strong> Снимает реальные показатели с ядра Linux <em>только пока открыта эта вкладка</em> — в фоне ресурсы не тратятся.
+        </div>
+        <button id="livePollSwitch" type="button" class="master-switch-btn is-on">
+          <span>Автообновление</span>
+          <span id="lblLivePoll" class="onoff-lbl">ВКЛ</span>
+          <span class="switch-track"><span class="switch-knob"></span></span>
+        </button>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel stat-tile">
+          <div class="stat-row">
+            <span class="stat-lbl">Процессор (Helio G85)</span>
+            <span id="loadCpuPct" class="stat-val tab-nums">--%</span>
+          </div>
+          <div class="bar-track"><div id="barCpu" class="bar-fill" style="width:0%;"></div></div>
+          <span id="loadCpuSub" class="stat-sub tab-nums">Ожидание замера...</span>
+        </div>
+
+        <div class="panel stat-tile">
+          <div class="stat-row">
+            <span class="stat-lbl">Графика (Mali-G52 MC2)</span>
+            <span id="loadGpuPct" class="stat-val tab-nums">--%</span>
+          </div>
+          <div class="bar-track"><div id="barGpu" class="bar-fill game" style="width:0%;"></div></div>
+          <span id="loadGpuSub" class="stat-sub tab-nums">Частота: -- МГц</span>
+        </div>
+
+        <div class="panel stat-tile">
+          <div class="stat-row">
+            <span class="stat-lbl">ОЗУ и сжатая zRAM</span>
+            <span id="loadRamFree" class="stat-val tab-nums">-- ГБ</span>
+          </div>
+          <div class="bar-track"><div id="barRam" class="bar-fill warn" style="width:0%;"></div></div>
+          <span id="loadZramSub" class="stat-sub tab-nums">zRAM: --</span>
+        </div>
+      </div>
+
+      <div class="grid-2 tab-nums">
+        <div class="panel stat-tile">
+          <div class="stat-row">
+            <span class="stat-lbl">6× Энергоядра Cortex-A55 (фоновые задачи)</span>
+            <span id="loadA55Val" style="font-weight:700;">--% · -- МГц</span>
+          </div>
+          <div class="bar-track"><div id="barA55" class="bar-fill" style="width:0%;"></div></div>
+        </div>
+        <div class="panel stat-tile">
+          <div class="stat-row">
+            <span class="stat-lbl">2× Мощных ядра Cortex-A75 (видео, игры, UI)</span>
+            <span id="loadA75Val" style="font-weight:700;">--% · -- МГц</span>
+          </div>
+          <div class="bar-track"><div id="barA75" class="bar-fill game" style="width:0%;"></div></div>
+        </div>
+      </div>
+
+      <div class="accordion open">
+        <button class="acc-head" type="button">
+          <div class="acc-title-wrap">
+            <span class="acc-title">Температуры узлов и качество Wi-Fi</span>
+            <span id="accThermSub" class="acc-sub tab-nums">Загрузка датчиков...</span>
+          </div>
+          <span class="acc-chevron">▾</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-overflow">
+            <div class="acc-inner">
+              <div class="grid-4 tab-nums">
+                <div class="well stat-tile"><span class="stat-lbl">Кристалл CPU</span><strong id="tCpuVal">-- °C</strong></div>
+                <div class="well stat-tile"><span class="stat-lbl">Контроллер PMIC</span><strong id="tPmicVal">-- °C</strong></div>
+                <div class="well stat-tile"><span class="stat-lbl">Модуль Wi-Fi</span><strong id="tWifiVal">-- °C</strong></div>
+                <div class="well stat-tile"><span class="stat-lbl">Сигнал Wi-Fi</span><strong id="wifiStatVal">--</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion open">
+        <button class="acc-head" type="button">
+          <div class="acc-title-wrap">
+            <span class="acc-title">Топ активных процессов прямо сейчас <span id="loadAvgBadge" class="mini-tag tab-nums">Очередь: --</span></span>
+            <span class="acc-sub">Показывает, какие приложения сейчас больше всего нагружают процессор (% из 800% по 8 ядрам)</span>
+          </div>
+          <span class="acc-chevron">▾</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-overflow">
+            <div class="acc-inner">
+              <div id="procList" class="proc-list tab-nums">
+                <div class="proc-row"><span class="proc-name">Опрос активных процессов...</span><span></span><span></span></div>
+              </div>
+              <div class="dock">
+                <span id="sysRamSummary" class="stat-sub tab-nums">ОЗУ и zRAM</span>
+                <button id="btnCleanRam" type="button" class="btn-secondary" style="min-height:38px;">Очистить фоновый кэш ОЗУ</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ЗВУК И СПРАВКА -->
+    <section id="tab-system" class="tab-pane">
+      <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="panel-head-switch">
+          <div>
+            <div style="font-size:15px; font-weight:700;">Системный звук и 10-полосный эквалайзер (DSP)</div>
+            <div id="audioHint" class="stat-sub">Сток · без обработки</div>
+          </div>
+          <button id="masterAudioSwitch" type="button" class="master-switch-btn">
+            <span>Эквалайзер DSP</span>
+            <span id="lblMasterAudio" class="onoff-lbl">ВЫКЛ</span>
+            <span class="switch-track"><span class="switch-knob"></span></span>
+          </button>
+        </div>
+
+        <div id="audioBar" class="well seg-bar seg-4">
+          <button type="button" data-audio="off" class="seg-btn active">Сток (выкл)</button>
+          <button type="button" data-audio="voice" class="seg-btn">YouTube и речь</button>
+          <button type="button" data-audio="game" class="seg-btn">Игры (шаги и детали)</button>
+          <button type="button" data-audio="cinema" class="seg-btn">Фильмы+ (объём и бас)</button>
+        </div>
+        <div class="explain-box">
+          <strong>Что делает каждый режим звука:</strong> встроенный сервис обрабатывает весь системный звук поверх любых приложений: <em>YouTube и речь</em> выравнивает тихие/громкие видео и подчёркивает голос; <em>Игры</em> усиливает мелкие детали (шаги, ориентиры); <em>Фильмы+</em> добавляет глубину басов и защищает динамики мягким лимитером от хрипов на максимальной громкости.
+        </div>
+      </div>
+
+      <div class="accordion open">
+        <button class="acc-head" type="button">
+          <div class="acc-title-wrap">
+            <span class="acc-title">Словарь понятным языком: что и зачем настроено на планшете</span>
+            <span class="acc-sub">Нажмите, чтобы плавно свернуть или открыть памятку по всем технологиям Edge Deck</span>
+          </div>
+          <span class="acc-chevron">▾</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-overflow">
+            <div class="acc-inner">
+              <div class="explain-box">
+                <strong>1. Питание от кабеля (~0 мА) и защита батареи:</strong> при достижении лимита (80%) демон подбирает входной ток основного чипа зарядки точно под потребление экрана и процессора. Вся энергия идёт напрямую в систему, а аккумулятор не греется и не изнашивается частыми перезарядами.
+              </div>
+              <div class="explain-box">
+                <strong>2. Приоритет Wi-Fi для стрима (CAM / Low-Latency):</strong> переводит Wi-Fi-чип в режим постоянного прослушивания роутера без коротких энергосберегающих снов. Это убирает случайные рывки картинки и задержки мыши в Artemis. В режимах «В дорогу» и «Ночь» автоматически выключается.
+              </div>
+              <div class="explain-box">
+                <strong>3. Сжатая память zRAM 2.5 ГБ и отключение DuraSpeed:</strong> часть оперативной памяти сжимается быстрым алгоритмом LZ4 примерно в 3 раза, а агрессивный фоновый ограничитель MediaTek DuraSpeed выключен — благодаря этому приложения (YouTube, браузер, Artemis) не выгружаются при каждом переключении.
+              </div>
+              <div class="explain-box">
+                <strong>4. Умный термопорог зарядки:</strong> на стоковой прошивке при нагреве платы до 50 °C зарядка при включённом экране могла падать до 0 мА. Демон удерживает безопасный нижний порог 600 мА и ставит жёсткую паузу только при реальном нагреве батареи до 45 °C.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note tab-nums">
+      <span id="feedbackMsg">Готов к управлению</span>
+      <span id="daemonNote">Демон зарядки: --</span>
+    </div>
+  </div>
+
+  <script>
+    const hasNative = typeof window.EdgeBridge !== 'undefined';
+    let pollTimer = null;
+    let loadTimer = null;
+    let activeTab = 'deck';
+    let busy = false;
+    let resetArmed = false;
+    let resetTimer = null;
+    let lastData = null;
+    let prevStat = null;
+    let livePollEnabled = true;
+
+    const $ = (id) => document.getElementById(id);
+
+    function getSavedDeckPreset() {
+      try { return localStorage.getItem('edge_last_deck_preset') || 'monitor'; } catch (e) { return 'monitor'; }
+    }
+    function setSavedDeckPreset(p) {
+      if (p && p !== 'travel') {
+        try { localStorage.setItem('edge_last_deck_preset', p); } catch (e) {}
+      }
+    }
+    function getSavedAudioProfile() {
+      try { return localStorage.getItem('edge_last_audio_profile') || 'voice'; } catch (e) { return 'voice'; }
+    }
+    function setSavedAudioProfile(p) {
+      if (p && p !== 'off') {
+        try { localStorage.setItem('edge_last_audio_profile', p); } catch (e) {}
+      }
+    }
+
+    (function initCells() {
+      const shell = $('batShell');
+      for (let i = 0; i < 10; i++) {
+        const d = document.createElement('div');
+        d.className = 'bat-cell';
+        shell.appendChild(d);
+      }
+    })();
+
+    function moveNavIndicator() {
+      const activeBtn = document.querySelector('.nav-tab.active');
+      const ind = $('navIndicator');
+      if (!activeBtn || !ind) return;
+      ind.style.width = activeBtn.offsetWidth + 'px';
+      ind.style.transform = 'translateX(' + (activeBtn.offsetLeft - 4) + 'px)';
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + tab));
+      moveNavIndicator();
+      if (tab === 'load' && livePollEnabled) startLoadPolling();
+      else stopLoadPolling();
+    }
+
+    window.addEventListener('load', moveNavIndicator);
+    window.addEventListener('resize', moveNavIndicator);
+
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    $('statusPill').addEventListener('click', () => switchTab('power'));
+    $('powerPresetChip').addEventListener('click', () => switchTab('deck'));
+
+    document.querySelectorAll('.acc-head').forEach((head) => {
+      head.addEventListener('click', () => head.closest('.accordion').classList.toggle('open'));
+    });
+
+    function applyTheme(theme) {
+      const dark = theme === 'dark';
+      document.documentElement.classList.toggle('theme-dark', dark);
+      document.body.classList.toggle('theme-dark', dark);
+      $('themeLight').classList.toggle('active', !dark);
+      $('themeDark').classList.toggle('active', dark);
+      if (hasNative) {
+        try { window.EdgeBridge.setTheme(dark ? 'dark' : 'light'); } catch (e) {}
+      }
+    }
+
+    function setBusy(v) {
+      busy = v;
+      $('app').classList.toggle('busy', v);
+      $('btnRefresh').classList.toggle('spinning', v);
+    }
+
+    function formatSigned(val, unit, decimals) {
+      const threshold = decimals === 1 ? 0.05 : 0.015;
+      const clean = Math.abs(val) < threshold ? 0 : val;
+      const sign = clean > 0 ? '+' : (clean < 0 ? '−' : '');
+      return sign + Math.abs(clean).toFixed(decimals) + ' ' + unit;
+    }
+
+    function presetLabel(p) {
+      const map = { monitor: 'Второй экран', gaming: 'Игры', travel: 'Выкл (в дорогу)', media: 'YouTube', night: 'Ночь' };
+      return map[p] || 'Свой';
+    }
+
+    function setSwitchUI(el, lblEl, on) {
+      el.classList.toggle('is-on', on);
+      if (lblEl) lblEl.textContent = on ? 'ВКЛ' : 'ВЫКЛ';
+    }
+
+    function renderTelemetry(data) {
+      if (!data || data.root === false) {
+        $('rootBanner').classList.add('show');
+        $('rootBanner').textContent = (data && data.error)
+          ? data.error
+          : 'Нет доступа суперпользователя. Разрешите Edge Deck в Magisk.';
+        $('rootSubtitle').textContent = 'Digma Pro Edge · нет root';
+        $('statusText').textContent = 'Нет root';
+        return;
+      }
+
+      lastData = data;
+      $('rootBanner').classList.remove('show');
+      const gpuOn = Number(data.gpu_boost ?? 0) === 1;
+      const dndOn = Number(data.dnd ?? 0) > 0;
+      const forceBypass = Number(data.bypass_force ?? 0) === 1;
+      $('rootSubtitle').textContent = gpuOn
+        ? 'Digma Pro Edge · v2.1.0 · Ускорение GPU' + (dndOn ? ' · Тихий режим' : '')
+        : ('Digma Pro Edge · v2.1.0 · GMS ' + String(data.gms_ver || '').split(' ')[0]);
+
+      const cap = Number(data.cap ?? 0);
+      const vbat = Number(data.vbat_uv ?? 0) / 1000000;
+      const ibat = Number(data.ibat_ua ?? 0) / 1000000;
+      const watts = vbat * ibat;
+      const vbus = Number(data.vbus_mv ?? 0) / 1000;
+      const temp = Number(data.temp_d ?? 0) / 10;
+      const hwPaused = String(data.hw_cmd || '').trim() === '0 1';
+      const holdActive = Number(data.hold_active ?? 0) === 1;
+      const bypassActive = hwPaused || holdActive;
+      const limitEnabled = Number(data.limit_enabled ?? 0) === 1;
+      const stopPct = limitEnabled ? Number(data.stop_pct ?? 80) : 100;
+      const resumePct = Number(data.resume_pct ?? 70);
+      const usbOnline = Number(data.usb_online ?? 0) === 1;
+      const preset = String(data.preset || '');
+      const dpi = Number(data.dpi ?? 280);
+      const nightOn = Number(data.night_light ?? 0) === 1;
+      const autoBOn = Number(data.auto_bright ?? 0) === 1;
+      const wifiAdbOn = String(data.wifi_adb_port || '') === '5555';
+      const wifiLlOn = Number(data.wifi_ll ?? 0) === 1;
+      const wifiIp = String(data.wifi_ip || '');
+      const chargeSpeed = String(data.charge_speed || 'fast');
+      const holdMode = String(data.hold_mode || 'power_path');
+      const masterMa = Number(data.master_ma ?? 0);
+      const inputMa = Number(data.input_ma ?? 0);
+      const usbDrops = Number(data.usb_drops ?? 0);
+      const usbLastDrop = String(data.usb_last_drop || '');
+      const apTemp = Number(data.ap_temp_d ?? 0) / 10;
+      const abcctMin = Number(data.abcct_min ?? 600);
+      const abcctLim = Number(data.abcct_limit ?? 2000);
+      const railLabel = vbus >= 7.5 ? 'PD 9V' : (data.pd_type === 'PD' ? 'PD 5V' : 'USB 5V');
+
+      if (preset && preset !== 'travel') setSavedDeckPreset(preset);
+      const deckOn = preset !== 'travel' && preset !== '';
+
+      setSwitchUI($('masterDeckSwitch'), $('masterDeckSwitch').querySelector('.onoff-lbl'), deckOn);
+      $('deckMasterBar').classList.toggle('is-on', deckOn);
+      $('deckScenarios').classList.toggle('deck-paused', !deckOn);
+      $('deckMasterSub').textContent = deckOn
+        ? ('Включён · активен сценарий «' + presetLabel(preset) + '» (переключите в ВЫКЛ для обычного режима)')
+        : ('Выключен · обычный режим до 100%. Включите тумблер, чтобы вернуть «' + presetLabel(getSavedDeckPreset()) + '»');
+
+      $('badgePreset').textContent = deckOn ? 'ВКЛ · ' + presetLabel(preset) : 'ВЫКЛ';
+      $('badgePower').textContent = cap + '% · ' + (usbOnline ? (vbus.toFixed(1) + ' В') : 'Батарея');
+
+      $('batPct').textContent = cap + '%';
+      const filled = Math.round(cap / 10);
+      const cells = $('batShell').children;
+      const barColor = forceBypass ? 'var(--game)' : (!limitEnabled ? 'var(--warn)' : 'var(--accent)');
+      for (let i = 0; i < cells.length; i++) {
+        cells[i].style.background = i < filled ? barColor : 'var(--recessed)';
+      }
+
+      $('readAmp').textContent = formatSigned(ibat, 'А', 2);
+      $('readWatt').textContent = 'Мощность: ' + formatSigned(watts, 'Вт', 1);
+      $('readVbus').textContent = usbOnline ? (vbus.toFixed(1) + ' В · ' + railLabel) : 'Кабель отключён';
+      $('readBusLim').textContent = usbOnline ? ('Шина: ' + masterMa + ' / ' + inputMa + ' мА') : 'Питание от батареи';
+      $('readTemp').textContent = temp.toFixed(1) + ' °C';
+      $('readApTemp').textContent = 'Плата: ' + apTemp.toFixed(0) + ' °C (защита ' + Math.round((data.max_temp ?? 450) / 10) + ' °C)';
+      $('readVbat').textContent = vbat.toFixed(2) + ' В';
+      $('readHoldState').textContent = (holdActive && !hwPaused)
+        ? 'Удержание от кабеля'
+        : (hwPaused ? 'Пауза заряда' : (usbOnline ? 'Идёт заряд' : 'Разряд'));
+
+      const pill = $('statusPill');
+      const dot = $('statusDot');
+      const stText = $('statusText');
+      const pBypass = $('pathBypass');
+      const aBypass = $('arrowBypass');
+      const pCharge = $('pathCharge');
+      const aCharge = $('arrowCharge');
+      const pBattOut = $('pathBattOut');
+      const aBattOut = $('arrowBattOut');
+      const cellFill = $('svgCellFill');
+
+      if (usbOnline && bypassActive) {
+        const cSoft = forceBypass ? 'var(--game-soft)' : 'var(--accent-soft)';
+        const cMain = forceBypass ? 'var(--game)' : 'var(--accent)';
+        pill.style.background = cSoft;
+        pill.style.color = cMain;
+        dot.style.background = cMain;
+        stText.textContent = cap + '% · ' + (holdActive && !hwPaused ? 'От кабеля (' + formatSigned(ibat, 'А', 2) + ')' : 'Пауза заряда') + ' · ' + temp.toFixed(0) + ' °C';
+        $('flowCaption').textContent = (holdActive && !hwPaused)
+          ? ('Питание от сети (' + vbus.toFixed(1) + ' В ' + railLabel + ') · батарея отдыхает (' + formatSigned(ibat, 'А', 2) + ')')
+          : ('Зарядка остановлена (' + vbus.toFixed(1) + ' В ' + railLabel + ') · разряд до ' + resumePct + '%');
+        pBypass.setAttribute('stroke', cMain); aBypass.setAttribute('stroke', cMain);
+        pBypass.style.opacity = '1'; aBypass.style.opacity = '1';
+        pCharge.style.opacity = '0'; aCharge.style.opacity = '0';
+        pBattOut.style.opacity = '0'; aBattOut.style.opacity = '0';
+        cellFill.setAttribute('fill', 'var(--muted)'); cellFill.setAttribute('opacity', '0.4');
+      } else if (usbOnline) {
+        const unlim = !limitEnabled;
+        pill.style.background = unlim ? 'var(--warn-soft)' : 'var(--accent-soft)';
+        pill.style.color = unlim ? 'var(--warn)' : 'var(--accent)';
+        dot.style.background = unlim ? 'var(--warn)' : 'var(--accent)';
+        stText.textContent = cap + '% · ' + (unlim ? 'Заряд до 100%' : ('Заряд до ' + stopPct + '%')) + ' · ' + temp.toFixed(0) + ' °C';
+        $('flowCaption').textContent = 'Идёт заряд от ' + vbus.toFixed(1) + ' В ' + railLabel + ' (лимит шины ' + masterMa + ' мА)';
+        pBypass.style.opacity = '0.12'; aBypass.style.opacity = '0.12';
+        pCharge.style.opacity = '1'; aCharge.style.opacity = '1';
+        pCharge.setAttribute('stroke', unlim ? 'var(--warn)' : 'var(--accent)');
+        aCharge.setAttribute('stroke', unlim ? 'var(--warn)' : 'var(--accent)');
+        pBattOut.style.opacity = '0.55'; aBattOut.style.opacity = '0.55';
+        cellFill.setAttribute('fill', unlim ? 'var(--warn)' : 'var(--accent)'); cellFill.setAttribute('opacity', '0.78');
+      } else {
+        pill.style.background = forceBypass ? 'var(--game-soft)' : 'var(--recessed)';
+        pill.style.color = forceBypass ? 'var(--game)' : 'var(--ink)';
+        dot.style.background = forceBypass ? 'var(--game)' : 'var(--muted)';
+        stText.textContent = cap + '% · От батареи · ' + temp.toFixed(0) + ' °C';
+        $('flowCaption').textContent = limitEnabled ? ('От батареи · лимит ' + stopPct + '% готов') : 'От батареи · лимит отключён';
+        pBypass.style.opacity = '0.12'; aBypass.style.opacity = '0.12';
+        pCharge.style.opacity = '0'; aCharge.style.opacity = '0';
+        pBattOut.style.opacity = '1'; aBattOut.style.opacity = '1';
+        cellFill.setAttribute('fill', barColor); cellFill.setAttribute('opacity', '0.65');
+      }
+
+      $('limitHint').textContent = forceBypass
+        ? 'Игровой режим: удержание любого заряда от 25%'
+        : (limitEnabled ? ('Возобновит заряд при падении до ' + resumePct + '%') : 'Лимит выключен — зарядка до 100%');
+      $('powerPresetChip').textContent = 'Связанный сценарий: ' + presetLabel(preset) + ' →';
+
+      document.querySelectorAll('#limitBar button').forEach((btn) => {
+        const val = Number(btn.dataset.limit);
+        btn.classList.remove('active', 'warn-active');
+        if (!forceBypass && val === stopPct) btn.classList.add(val === 100 ? 'warn-active' : 'active');
+      });
+
+      document.querySelectorAll('#speedBar button').forEach((btn) => {
+        btn.classList.remove('active', 'warn-active');
+        if (btn.dataset.speed === chargeSpeed) {
+          btn.classList.add(chargeSpeed === 'gentle' ? 'active' : 'warn-active');
+        }
+      });
+
+      document.querySelectorAll('#holdBar button').forEach((btn) => {
+        btn.classList.remove('active', 'warn-active');
+        if (btn.dataset.hold === holdMode) {
+          btn.classList.add(holdMode === 'power_path' ? 'active' : 'warn-active');
+        }
+      });
+
+      $('accHoldBadge').textContent = (chargeSpeed === 'gentle' ? 'Бережная' : 'Быстрая') + ' · ' + (holdMode === 'power_path' ? 'От кабеля' : 'Пауза');
+      $('accCableBadge').textContent = usbDrops > 0 ? ('Обрывы: ' + usbDrops + (usbLastDrop ? (' @ ' + usbLastDrop) : '')) : 'USB: стабильно';
+      $('cableDiagText').textContent = 'Обрывы USB-C: ' + usbDrops + (usbLastDrop ? (' (последний в ' + usbLastDrop + ')') : '') + ' · Термо-порог: ' + (abcctMin / 1000).toFixed(1) + ' А (макс. ' + (abcctLim / 1000).toFixed(1) + ' А)';
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => btn.classList.toggle('active', btn.dataset.preset === preset));
+      document.querySelectorAll('[data-dpi]').forEach((btn) => btn.classList.toggle('active', Number(btn.dataset.dpi) === dpi));
+
+      setSwitchUI($('tglNightLight'), $('lblNightLight'), nightOn);
+      $('subNightLight').textContent = nightOn ? 'Тёплый свет' : 'Обычный свет';
+
+      setSwitchUI($('tglAutoBright'), $('lblAutoBright'), autoBOn);
+      $('subAutoBright').textContent = autoBOn ? 'Авторегулировка' : ('Ручная ' + Math.round((Number(data.brightness ?? 128) / 255) * 100) + '%');
+
+      setSwitchUI($('tglWifiAdb'), $('lblWifiAdb'), wifiAdbOn);
+      $('subWifiAdb').textContent = wifiAdbOn ? (wifiIp ? (wifiIp + ':5555') : 'Порт 5555') : 'Порт 5555 выкл';
+
+      setSwitchUI($('tglWifiLl'), $('lblWifiLl'), wifiLlOn);
+      $('subWifiLl').textContent = wifiLlOn ? 'Без микроснов' : 'Обычный режим';
+
+      const ramFreeGb = (Number(data.ram_avail_mb ?? 0) / 1024).toFixed(1);
+      const zramGb = (Number(data.zram_mb ?? 0) / 1024).toFixed(1);
+      $('sysRamSummary').textContent = 'Свободно ОЗУ: ' + ramFreeGb + ' ГБ · Сжато в zRAM: ' + zramGb + ' ГБ';
+
+      $('daemonNote').textContent = Number(data.daemon_alive ?? 0) === 1
+        ? ('Фоновый контроль работает · ' + (holdActive ? ('шина ' + masterMa + ' мА') : 'штатный режим') + ' · плата ' + apTemp.toFixed(0) + ' °C')
+        : 'Фоновый контроль остановлен';
+
+      const aProf = String(data.audio_profile || 'off');
+      if (aProf !== 'off') setSavedAudioProfile(aProf);
+      const dspOn = aProf !== 'off';
+      const aActive = Number(data.audio_active ?? 0) === 1;
+      const aErr = String(data.audio_error || '');
+      const aBadges = { off: 'ВЫКЛ', voice: 'ВКЛ · Речь', game: 'ВКЛ · Игры', cinema: 'ВКЛ · Фильмы' };
+      const aLabels = {
+        off: 'Сток · эквалайзер выключен',
+        voice: aActive ? 'Включено · речь и выравнивание громкости' : 'Запуск профиля YouTube...',
+        game: aActive ? 'Включено · акцент на шагах и деталях' : 'Запуск игрового профиля...',
+        cinema: aActive ? 'Включено · усиление динамиков + объёмный бас' : 'Запуск профиля Фильмы+...'
+      };
+      setSwitchUI($('masterAudioSwitch'), $('lblMasterAudio'), dspOn);
+      $('audioBar').classList.toggle('dimmed', !dspOn);
+      $('badgeAudio').textContent = aBadges[aProf] || 'ВЫКЛ';
+      $('audioHint').textContent = aErr ? ('Ошибка DSP: ' + aErr) : (aLabels[aProf] || 'Сток');
+      document.querySelectorAll('#audioBar button').forEach((btn) => {
+        const p = btn.dataset.audio;
+        btn.classList.remove('active', 'game-active');
+        if (p === aProf) btn.classList.add(p === 'game' ? 'game-active' : 'active');
+      });
+    }
+
+    function calcDeltaPct(curAct, curTot, prevAct, prevTot) {
+      const dTot = curTot - prevTot;
+      if (dTot <= 0) return 0;
+      const pct = Math.round(((curAct - prevAct) / dTot) * 100);
+      return Math.max(0, Math.min(100, pct));
+    }
+
+    function renderLoadStats(d) {
+      if (!d || d.error) return;
+      let cpuPct = 0, a55Pct = 0, a75Pct = 0;
+      const hasDelta = prevStat !== null;
+      if (prevStat) {
+        cpuPct = calcDeltaPct(d.cpu_act, d.cpu_tot, prevStat.cpu_act, prevStat.cpu_tot);
+        a55Pct = calcDeltaPct(d.a55_act, d.a55_tot, prevStat.a55_act, prevStat.a55_tot);
+        a75Pct = calcDeltaPct(d.a75_act, d.a75_tot, prevStat.a75_act, prevStat.a75_tot);
+      }
+      prevStat = {
+        cpu_act: d.cpu_act, cpu_tot: d.cpu_tot,
+        a55_act: d.a55_act, a55_tot: d.a55_tot,
+        a75_act: d.a75_act, a75_tot: d.a75_tot
+      };
+
+      $('badgeLoad').textContent = 'CPU ' + (hasDelta ? (cpuPct + '%') : '...');
+      $('loadCpuPct').textContent = hasDelta ? (cpuPct + '%') : '...';
+      $('barCpu').style.width = cpuPct + '%';
+      $('loadCpuSub').textContent = 'A55: ' + d.c0_mhz + ' МГц · A75: ' + d.c6_mhz + ' МГц';
+
+      $('loadA55Val').textContent = (hasDelta ? (a55Pct + '%') : '...') + ' · ' + d.c0_mhz + ' МГц (мин ' + d.c0_min + ')';
+      $('barA55').style.width = a55Pct + '%';
+      $('loadA75Val').textContent = (hasDelta ? (a75Pct + '%') : '...') + ' · ' + d.c6_mhz + ' МГц (мин ' + d.c6_min + ')';
+      $('barA75').style.width = a75Pct + '%';
+
+      const gpuPct = Math.max(0, Math.min(100, Number(d.gpu_busy || 0)));
+      $('loadGpuPct').textContent = gpuPct + '%';
+      $('barGpu').style.width = gpuPct + '%';
+      $('loadGpuSub').textContent = 'Частота GPU: ' + (d.gpu_mhz || 299) + ' МГц';
+
+      const ramTot = Number(d.ram_tot || 5800);
+      const ramAvl = Number(d.ram_avl || 0);
+      const ramUsedPct = Math.max(0, Math.min(100, Math.round(((ramTot - ramAvl) / ramTot) * 100)));
+      $('loadRamFree').textContent = (ramAvl / 1024).toFixed(1) + ' ГБ своб.';
+      $('barRam').style.width = ramUsedPct + '%';
+      const zRatio = d.z_comp > 0 ? (d.z_orig / d.z_comp).toFixed(1) : '—';
+      $('loadZramSub').textContent = 'zRAM: ' + d.z_orig + ' → ' + d.z_comp + ' МБ (сжатие ' + zRatio + '×)';
+
+      const tCpu = (d.t_cpu / 10).toFixed(1);
+      const tPmic = (d.t_pmic / 10).toFixed(1);
+      const tWifi = (d.t_wifi / 10).toFixed(1);
+      $('tCpuVal').textContent = tCpu + ' °C';
+      $('tPmicVal').textContent = tPmic + ' °C';
+      $('tWifiVal').textContent = tWifi + ' °C';
+      const ghz = d.w_freq >= 5000 ? '5 ГГц' : (d.w_freq > 0 ? '2.4 ГГц' : 'Выкл');
+      $('wifiStatVal').textContent = d.w_link > 0 ? (d.w_link + ' Мбит/с (' + d.w_rssi + ' dBm)') : 'Нет связи';
+      $('accThermSub').textContent = 'CPU ' + tCpu + ' °C · PMIC ' + tPmic + ' °C · Wi-Fi ' + ghz + ' (' + d.w_link + ' Мбит/с, потерь: ' + d.w_loss + ')';
+      $('loadAvgBadge').textContent = 'Очередь: ' + d.load1;
+
+      const procs = Array.isArray(d.procs) ? d.procs : [];
+      if (procs.length > 0) {
+        $('procList').innerHTML = procs.map((p) =>
+          '<div class="proc-row">' +
+            '<span class="proc-name">' + escapeHtml(p.name) + '</span>' +
+            '<span>' + p.rss_mb + ' МБ ОЗУ</span>' +
+            '<strong>' + Number(p.cpu).toFixed(1) + '% / 800%</strong>' +
+          '</div>'
+        ).join('');
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    window.__onStatus = function(jsonStr) {
+      if (!busy) { try { renderTelemetry(JSON.parse(jsonStr)); } catch (e) {} }
+    };
+    window.__onLoadStats = function(jsonStr) {
+      try { renderLoadStats(JSON.parse(jsonStr)); } catch (e) {}
+    };
+    window.__onManualRefresh = function(jsonStr) {
+      setBusy(false);
+      try {
+        renderTelemetry(JSON.parse(jsonStr));
+        $('feedbackMsg').textContent = 'Телеметрия обновлена · ' + new Date().toLocaleTimeString('ru-RU');
+      } catch (e) {}
+    };
+    window.__onActionDone = function(jsonStr) {
+      setBusy(false);
+      try {
+        const d = JSON.parse(jsonStr);
+        renderTelemetry(d);
+        if (d.root !== false) {
+          const tMin = Math.round((Number(d.timeout_ms ?? 60000)) / 60000);
+          $('feedbackMsg').textContent = 'Готово · сценарий «' + presetLabel(d.preset) + '», экран ' + tMin + ' мин, ' + (d.limit_enabled ? ('лимит ' + d.stop_pct + '%') : 'заряд 100%');
+        }
+      } catch (e) {}
+    };
+    window.__onRamCleaned = function(jsonStr) {
+      setBusy(false);
+      try {
+        const d = JSON.parse(jsonStr);
+        renderTelemetry(d);
+        $('feedbackMsg').textContent = 'Фоновый кэш очищен · свободно ОЗУ: ' + (Number(d.ram_avail_mb ?? 0) / 1024).toFixed(1) + ' ГБ';
+      } catch (e) {}
+    };
+
+    function requestStatus(cb) { if (hasNative) window.EdgeBridge.getStatus(cb || '__onStatus'); }
+    function requestLoad() { if (hasNative) window.EdgeBridge.getLoadStats('__onLoadStats'); }
+
+    function startPolling() {
+      stopPolling();
+      requestStatus('__onStatus');
+      pollTimer = setInterval(() => { if (!busy && !document.hidden) requestStatus('__onStatus'); }, 5000);
+      if (activeTab === 'load' && livePollEnabled) startLoadPolling();
+    }
+    function stopPolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      stopLoadPolling();
+    }
+    function startLoadPolling() {
+      stopLoadPolling();
+      requestLoad();
+      if (!prevStat) setTimeout(() => { if (!document.hidden && activeTab === 'load' && livePollEnabled) requestLoad(); }, 450);
+      loadTimer = setInterval(() => { if (!document.hidden && activeTab === 'load' && livePollEnabled) requestLoad(); }, 2500);
+    }
+    function stopLoadPolling() {
+      if (loadTimer) { clearInterval(loadTimer); loadTimer = null; }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopPolling();
+      else startPolling();
+    });
+    window.onNativeResume = startPolling;
+    window.onNativePause = stopPolling;
+
+    $('themeLight').addEventListener('click', () => applyTheme('light'));
+    $('themeDark').addEventListener('click', () => applyTheme('dark'));
+    $('btnRefresh').addEventListener('click', () => {
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Обновление датчиков...';
+      requestStatus('__onManualRefresh');
+      if (activeTab === 'load') requestLoad();
+    });
+
+    // Master Deck ON/OFF Switch
+    $('masterDeckSwitch').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const currentlyOn = String(lastData.preset || '') !== 'travel';
+      const targetPreset = currentlyOn ? 'travel' : getSavedDeckPreset();
+      setBusy(true);
+      $('feedbackMsg').textContent = currentlyOn
+        ? 'Выключаю пульт (перевод в обычный режим до 100%)...'
+        : ('Включаю пульт · сценарий «' + presetLabel(targetPreset) + '»...');
+      if (hasNative) window.EdgeBridge.applyPreset(targetPreset, '__onActionDone');
+    });
+
+    // Live Load Poll ON/OFF Switch
+    $('livePollSwitch').addEventListener('click', () => {
+      livePollEnabled = !livePollEnabled;
+      setSwitchUI($('livePollSwitch'), $('lblLivePoll'), livePollEnabled);
+      if (livePollEnabled) {
+        startLoadPolling();
+        $('feedbackMsg').textContent = 'Автообновление нагрузки: ВКЛ';
+      } else {
+        stopLoadPolling();
+        $('feedbackMsg').textContent = 'Автообновление нагрузки: ВЫКЛ (данные зафиксированы)';
+      }
+    });
+
+    // Master Audio DSP ON/OFF Switch
+    $('masterAudioSwitch').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const curProf = String(lastData.audio_profile || 'off');
+      const target = curProf === 'off' ? getSavedAudioProfile() : 'off';
+      setBusy(true);
+      $('feedbackMsg').textContent = target === 'off' ? 'Выключаю эквалайзер DSP...' : 'Включаю эквалайзер DSP...';
+      if (hasNative) window.EdgeBridge.setAudioProfile(target, '__onActionDone');
+    });
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Применяю сценарий «' + presetLabel(btn.dataset.preset) + '»...';
+        if (hasNative) window.EdgeBridge.applyPreset(btn.dataset.preset, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('#limitBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const pct = Number(btn.dataset.limit);
+        setBusy(true);
+        $('feedbackMsg').textContent = pct === 100 ? 'Отключаю ограничение заряда...' : ('Ставлю лимит заряда ' + pct + '%...');
+        if (hasNative) window.EdgeBridge.setChargeLimit(pct, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('#speedBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const spd = btn.dataset.speed;
+        setBusy(true);
+        $('feedbackMsg').textContent = spd === 'gentle' ? 'Включаю бережный заряд (1.5 А)...' : 'Включаю быстрый заряд PD 20 Вт...';
+        if (hasNative) window.EdgeBridge.setChargeSpeed(spd, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('#holdBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const mode = btn.dataset.hold;
+        setBusy(true);
+        $('feedbackMsg').textContent = mode === 'hard_pause' ? 'Включаю полную паузу на пороге...' : 'Включаю питание от кабеля (~0 мА)...';
+        if (hasNative) window.EdgeBridge.setHoldMode(mode, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('#audioBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const prof = btn.dataset.audio;
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Переключаю профиль звука...';
+        if (hasNative) window.EdgeBridge.setAudioProfile(prof, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('[data-dpi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Меняю масштаб на ' + btn.dataset.dpi + ' dpi...';
+        if (hasNative) window.EdgeBridge.setDpi(Number(btn.dataset.dpi), '__onActionDone');
+      });
+    });
+
+    $('tglNightLight').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = Number(lastData.night_light ?? 0) !== 1;
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Включаю тёплый экран...' : 'Выключаю тёплый экран...';
+      if (hasNative) window.EdgeBridge.setNightLight(next, '__onActionDone');
+    });
+
+    $('tglAutoBright').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = Number(lastData.auto_bright ?? 0) !== 1;
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Включаю автояркость...' : 'Перевожу яркость в ручной режим...';
+      if (hasNative) window.EdgeBridge.setAutoBright(next, '__onActionDone');
+    });
+
+    $('tglWifiAdb').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = String(lastData.wifi_adb_port || '') !== '5555';
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Открываю отладку по Wi-Fi :5555...' : 'Отключаю Wi-Fi ADB...';
+      if (hasNative) window.EdgeBridge.setWifiAdb(next, '__onActionDone');
+    });
+
+    $('tglWifiLl').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = Number(lastData.wifi_ll ?? 0) !== 1;
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Включаю приоритет Wi-Fi для стрима...' : 'Возвращаю обычный режим Wi-Fi...';
+      if (hasNative) window.EdgeBridge.setWifiLowLatency(next, '__onActionDone');
+    });
+
+    $('btnUsbDrops').addEventListener('click', () => {
+      if (busy) return;
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Сброс счётчика обрывов USB-C...';
+      if (hasNative) window.EdgeBridge.resetUsbDrops('__onActionDone');
+    });
+
+    $('btnCleanRam').addEventListener('click', () => {
+      if (busy) return;
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Очищаю фоновый кэш ОЗУ...';
+      if (hasNative) window.EdgeBridge.cleanRam('__onRamCleaned');
+    });
+
+    $('btnArtemis').addEventListener('click', () => {
+      if (hasNative) {
+        const ok = window.EdgeBridge.openArtemis();
+        $('feedbackMsg').textContent = ok ? 'Запуск Artemis (Второй экран)...' : 'Artemis не найден';
+      }
+    });
+
+    $('btnYouTube').addEventListener('click', () => {
+      if (hasNative) {
+        const ok = window.EdgeBridge.openYouTube();
+        $('feedbackMsg').textContent = ok ? 'Запуск YouTube...' : 'YouTube-клиент не найден';
+      }
+    });
+
+    $('btnReset').addEventListener('click', () => {
+      if (busy) return;
+      const btn = $('btnReset');
+      if (!resetArmed) {
+        resetArmed = true;
+        btn.classList.add('confirming');
+        btn.textContent = 'Подтвердить сброс?';
+        $('feedbackMsg').textContent = 'Нажмите ещё раз для возврата к заводским настройкам (100%, автояркость, сток CPU/GPU)';
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          resetArmed = false;
+          btn.classList.remove('confirming');
+          btn.textContent = 'Сбросить в сток';
+        }, 4000);
+      } else {
+        clearTimeout(resetTimer);
+        resetArmed = false;
+        btn.classList.remove('confirming');
+        btn.textContent = 'Сбросить в сток';
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Возвращаю заводские настройки...';
+        if (hasNative) window.EdgeBridge.resetStock('__onActionDone');
+      }
+    });
+
+    if (hasNative) applyTheme(window.EdgeBridge.getSavedTheme());
+    startPolling();
+  </script>
+</body>
+</html>
