@@ -4,6 +4,7 @@ PIDFILE="/data/adb/digma-tools/charge_limit.pid"
 HOLD_FLAG="/data/adb/digma-tools/hold_active"
 USB_DROPS_FILE="/data/adb/digma-tools/usb_drops"
 USB_LAST_DROP_FILE="/data/adb/digma-tools/usb_last_drop"
+EVENTS_LOG="/data/adb/digma-tools/power_events.log"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
 CAP_NODE="/sys/class/power_supply/battery/capacity"
 TEMP_NODE="/sys/class/power_supply/battery/temp"
@@ -24,7 +25,20 @@ PREV_USB=$(cat "$ONLINE_NODE" 2>/dev/null)
 
 set_hold_flag() {
   cur_h=$(cat "$HOLD_FLAG" 2>/dev/null)
-  [ "$cur_h" != "$1" ] && echo "$1" > "$HOLD_FLAG"
+  if [ "$cur_h" != "$1" ]; then
+    echo "$1" > "$HOLD_FLAG"
+    if [ "$1" = "1" ]; then
+      log_event "HOLD_ON" "Power-Path удержание (~0 мА)"
+    else
+      log_event "HOLD_OFF" "Выход из Power-Path"
+    fi
+  fi
+}
+
+log_event() {
+  ts=$(date '+%H:%M:%S')
+  printf "%s|%s|%s\n" "$ts" "$1" "$2" >> "$EVENTS_LOG"
+  tail -n 30 "$EVENTS_LOG" > "${EVENTS_LOG}.tmp" 2>/dev/null && mv "${EVENTS_LOG}.tmp" "$EVENTS_LOG" 2>/dev/null
 }
 
 restore_charge_speed() {
@@ -96,6 +110,9 @@ while true; do
     case "$drops" in ''|*[!0-9]*) drops=0 ;; esac
     echo $((drops + 1)) > "$USB_DROPS_FILE"
     date '+%H:%M' > "$USB_LAST_DROP_FILE"
+    log_event "USB_DROP" "Отключение кабеля USB-C (#$((drops + 1)))"
+  elif [ "$PREV_USB" = "0" ] && [ "$usb_on" = "1" ]; then
+    log_event "USB_PLUG" "Подключён кабель USB-C (${cap}%)"
   fi
   PREV_USB="$usb_on"
   cool_temp=$((MAX_TEMP - 30))
@@ -121,12 +138,16 @@ while true; do
     restore_charge_speed "$CHARGE_SPEED"
   else
     if [ "$temp" -ge "$MAX_TEMP" ]; then
+      if [ "$THERM_PAUSED" != "1" ]; then
+        log_event "THERM_PAUSE" "Перегрев батареи $((temp/10)).$((temp%10))°C -> пауза"
+      fi
       THERM_PAUSED=1
       set_hold_flag 0
       [ "$cur_cmd" != "0 1" ] && echo "0 1" > "$CMD_NODE" 2>/dev/null
     elif [ "$THERM_PAUSED" = "1" ]; then
       if [ "$temp" -le "$cool_temp" ]; then
         THERM_PAUSED=0
+        log_event "THERM_RESUME" "Остыла до $((temp/10)).$((temp%10))°C -> заряд"
       else
         set_hold_flag 0
         [ "$cur_cmd" != "0 1" ] && echo "0 1" > "$CMD_NODE" 2>/dev/null

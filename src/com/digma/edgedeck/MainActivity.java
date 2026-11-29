@@ -200,6 +200,7 @@ public class MainActivity extends Activity {
             TileService.requestListeningState(this, new ComponentName(this, MonitorTileService.class));
             TileService.requestListeningState(this, new ComponentName(this, GamingTileService.class));
             TileService.requestListeningState(this, new ComponentName(this, ChargeLimitTileService.class));
+            TileService.requestListeningState(this, new ComponentName(this, AudioDspTileService.class));
         } catch (Exception ignored) {}
     }
 
@@ -242,15 +243,27 @@ public class MainActivity extends Activity {
             int stayOn = readGlobalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0);
             int timeoutMs = readSystemInt(Settings.System.SCREEN_OFF_TIMEOUT, 60000);
             int nightL = readSecureInt("night_display_activated", 0);
+            int nightTemp = readSecureInt("night_display_color_temperature", 2850);
             int autoB = readSystemInt(Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
             int bright = readSystemInt(Settings.System.SCREEN_BRIGHTNESS, 128);
+            int autoRot = readSystemInt(Settings.System.ACCELEROMETER_ROTATION, 1);
+            int userRot = readSystemInt(Settings.System.USER_ROTATION, 0);
+            int grayscale = readSecureInt("accessibility_display_daltonizer_enabled", 0);
+            int extraDim = readSecureInt("reduce_bright_colors_activated", 0);
+            int extraDimLvl = readSecureInt("reduce_bright_colors_level", 50);
             int zen = readGlobalInt("zen_mode", 0);
             int dpi = getResources().getDisplayMetrics().densityDpi;
             obj.put("stay_on", stayOn);
             obj.put("timeout_ms", timeoutMs);
             obj.put("night_light", nightL);
+            obj.put("night_temp", nightTemp);
             obj.put("auto_bright", autoB);
             obj.put("brightness", bright);
+            obj.put("auto_rotate", autoRot);
+            obj.put("user_rotation", userRot);
+            obj.put("grayscale", grayscale);
+            obj.put("extra_dim", extraDim);
+            obj.put("extra_dim_level", extraDimLvl);
             obj.put("dnd", zen);
             obj.put("dpi", dpi);
             if (obj.optString("preset", "").isEmpty()) {
@@ -263,6 +276,8 @@ public class MainActivity extends Activity {
             obj.put("audio_profile", AudioDspService.getCurrentProfile(this));
             obj.put("audio_active", AudioDspService.isEngineActive() ? 1 : 0);
             obj.put("audio_error", AudioDspService.getLastError());
+            obj.put("audio_out_mode", AudioDspService.getOutputMode(this));
+            obj.put("audio_custom_bands", AudioDspService.getCustomBandsCsv(this));
             return obj.toString();
         } catch (Exception e) {
             return "{\"root\":false,\"error\":\"Status parse error\"}";
@@ -340,11 +355,33 @@ public class MainActivity extends Activity {
                 case "voice":  safe = "voice";  break;
                 case "game":   safe = "game";   break;
                 case "cinema": safe = "cinema"; break;
+                case "custom": safe = "custom"; break;
                 default: return;
             }
             executor.execute(() -> {
                 AudioDspService.apply(MainActivity.this, safe);
                 try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+                refreshQuickTiles();
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setCustomEq(String csvBands, String callback) {
+            executor.execute(() -> {
+                AudioDspService.setCustomBands(MainActivity.this, csvBands);
+                try { Thread.sleep(200); } catch (InterruptedException ignored) {}
+                refreshQuickTiles();
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setAudioOutputMode(String mode, String callback) {
+            final String safe = "headphones".equals(mode) ? "headphones" : "speaker";
+            executor.execute(() -> {
+                AudioDspService.setOutputMode(MainActivity.this, safe);
+                try { Thread.sleep(200); } catch (InterruptedException ignored) {}
                 dispatchJs(callback, fetchJsonStatus());
             });
         }
@@ -423,6 +460,101 @@ public class MainActivity extends Activity {
             executor.execute(() -> {
                 RootShell.exec(CTRL + " autobright " + arg, 8);
                 dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setBrightness(int val, String callback) {
+            final int clamped = Math.max(1, Math.min(255, val));
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " brightness " + clamped, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setScreenTimeout(int ms, String callback) {
+            if (ms != 60000 && ms != 300000 && ms != 1800000) return;
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " timeout " + ms, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setAutoRotate(boolean enable, String callback) {
+            final String arg = enable ? "auto" : "landscape";
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " rotation " + arg, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setGrayscale(boolean enable, String callback) {
+            final String arg = enable ? "on" : "off";
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " grayscale " + arg, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setExtraDim(boolean enable, int level, String callback) {
+            final String arg = enable ? "on" : "off";
+            final int clamped = Math.max(10, Math.min(90, level));
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " extra-dim " + arg + (enable ? (" " + clamped) : ""), 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setNightTemp(int kelvin, String callback) {
+            final int clamped = Math.max(2000, Math.min(4500, kelvin));
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " night-temp " + clamped, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setPerfMode(String mode, String callback) {
+            final String safe;
+            switch (mode != null ? mode : "") {
+                case "eco":    safe = "eco";    break;
+                case "stream": safe = "stream"; break;
+                case "boost":  safe = "boost";  break;
+                default: return;
+            }
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " perf " + safe, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void pingHost(String targetIp, String callback) {
+            final String clean = (targetIp == null) ? "" : targetIp.replaceAll("[^a-zA-Z0-9._:-]", "");
+            executor.execute(() -> {
+                RootShell.Result r = RootShell.exec(CTRL + " ping" + (clean.isEmpty() ? "" : (" " + clean)), 8);
+                if (r.ok() && r.stdout.startsWith("{")) {
+                    dispatchJs(callback, r.stdout);
+                } else {
+                    dispatchJs(callback, "{\"target\":\"\",\"avg_ms\":0,\"jitter_ms\":0,\"loss_pct\":100}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void getPowerEvents(String callback) {
+            executor.execute(() -> {
+                RootShell.Result r = RootShell.exec(CTRL + " events", 6);
+                if (r.ok() && r.stdout.startsWith("{")) {
+                    dispatchJs(callback, r.stdout);
+                } else {
+                    dispatchJs(callback, "{\"events\":[]}");
+                }
             });
         }
 

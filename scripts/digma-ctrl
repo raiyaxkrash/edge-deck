@@ -11,6 +11,7 @@ WIFI_LL_FLAG="/data/adb/digma-tools/wifi_ll"
 HOLD_FLAG="/data/adb/digma-tools/hold_active"
 USB_DROPS_FILE="/data/adb/digma-tools/usb_drops"
 USB_LAST_DROP_FILE="/data/adb/digma-tools/usb_last_drop"
+EVENTS_LOG="/data/adb/digma-tools/power_events.log"
 GMS_CACHE="/data/adb/digma-tools/gms_ver.cache"
 PIDFILE="/data/adb/digma-tools/charge_limit.pid"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
@@ -55,6 +56,31 @@ stream_floor_on() {
   echo 4 > /sys/kernel/ged/hal/loading_window_size 2>/dev/null
   echo 299000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
   cmd notification set_dnd off >/dev/null 2>&1
+}
+
+soc_boost_only() {
+  echo 1050000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 1354000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 600000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
+}
+
+soc_eco_only() {
+  echo 500000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 850000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 299000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
+}
+
+soc_stream_only() {
+  echo 774000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+  echo 850000 > /sys/devices/system/cpu/cpu6/cpufreq/scaling_min_freq 2>/dev/null
+  echo 0 > /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null
+  echo 1 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
+  echo 4 > /sys/kernel/ged/hal/loading_window_size 2>/dev/null
+  echo 299000 > /sys/module/ged/parameters/gpu_cust_boost_freq 2>/dev/null
 }
 
 wifi_low_latency_on() {
@@ -252,6 +278,108 @@ case "$1" in
       settings put system screen_brightness_mode 0
     fi
     ;;
+  brightness)
+    val="${2:-128}"
+    case "$val" in ''|*[!0-9]*) val=128 ;; esac
+    [ "$val" -lt 1 ] && val=1
+    [ "$val" -gt 255 ] && val=255
+    settings put system screen_brightness_mode 0
+    settings put system screen_brightness "$val"
+    echo "BRIGHTNESS=$val"
+    ;;
+  timeout)
+    ms="${2:-60000}"
+    case "$ms" in 60000|300000|1800000) ;; *) ms=60000 ;; esac
+    settings put system screen_off_timeout "$ms"
+    echo "TIMEOUT_MS=$ms"
+    ;;
+  rotation)
+    if [ "$2" = "auto" ]; then
+      settings put system accelerometer_rotation 1
+      echo "ROTATION=auto"
+    else
+      settings put system accelerometer_rotation 0
+      settings put system user_rotation 1
+      echo "ROTATION=landscape"
+    fi
+    ;;
+  grayscale)
+    if [ "$2" = "on" ]; then
+      settings put secure accessibility_display_daltonizer 0
+      settings put secure accessibility_display_daltonizer_enabled 1
+      echo "GRAYSCALE=ON"
+    else
+      settings put secure accessibility_display_daltonizer_enabled 0
+      echo "GRAYSCALE=OFF"
+    fi
+    ;;
+  extra-dim)
+    if [ "$2" = "on" ]; then
+      lvl="${3:-}"
+      if [ -n "$lvl" ]; then
+        case "$lvl" in ''|*[!0-9]*) lvl=50 ;; esac
+        [ "$lvl" -lt 10 ] && lvl=10
+        [ "$lvl" -gt 90 ] && lvl=90
+        settings put secure reduce_bright_colors_level "$lvl"
+      fi
+      settings put secure reduce_bright_colors_activated 1
+      echo "EXTRA_DIM=ON"
+    else
+      settings put secure reduce_bright_colors_activated 0
+      echo "EXTRA_DIM=OFF"
+    fi
+    ;;
+  night-temp)
+    k="${2:-2850}"
+    case "$k" in ''|*[!0-9]*) k=2850 ;; esac
+    [ "$k" -lt 2000 ] && k=2000
+    [ "$k" -gt 4500 ] && k=4500
+    settings put secure night_display_color_temperature "$k"
+    echo "NIGHT_TEMP=$k"
+    ;;
+  perf)
+    case "$2" in
+      boost) soc_boost_only; echo "PERF=boost" ;;
+      stream) soc_stream_only; echo "PERF=stream" ;;
+      eco|*) soc_eco_only; echo "PERF=eco" ;;
+    esac
+    ;;
+  ping)
+    target="$2"
+    if [ -z "$target" ]; then
+      target=$(ip route show table wlan0 2>/dev/null | awk '/default via /{print $3; exit}')
+    fi
+    [ -z "$target" ] && target="192.168.31.1"
+    # Sanitize IP/hostname characters
+    target=$(printf "%s" "$target" | tr -cd 'a-zA-Z0-9._:-')
+    out=$(ping -c 4 -i 0.2 -W 1 "$target" 2>&1)
+    loss=$(printf "%s\n" "$out" | sed -n 's/.* \([0-9]*\)% packet loss.*/\1/p' | head -n 1)
+    rtt=$(printf "%s\n" "$out" | awk -F'[/ =]+' '/rtt|round-trip/{for(i=1;i<=NF;i++) if($i=="ms"){print $(i-3), $(i-1); exit}}')
+    avg_ms=$(echo "$rtt" | awk '{print $1}')
+    jit_ms=$(echo "$rtt" | awk '{print $2}')
+    [ -z "$loss" ] && loss=100
+    [ -z "$avg_ms" ] && avg_ms=0
+    [ -z "$jit_ms" ] && jit_ms=0
+    printf '{"target":"%s","avg_ms":%s,"jitter_ms":%s,"loss_pct":%s}\n' "$target" "$avg_ms" "$jit_ms" "$loss"
+    ;;
+  events)
+    if [ -f "$EVENTS_LOG" ]; then
+      ev_json=$(tail -n 20 "$EVENTS_LOG" | awk -F'|' '
+        {
+          t=$1; k=$2; m=$3
+          gsub(/["\\]/, "", t); gsub(/["\\]/, "", k); gsub(/["\\]/, "", m)
+          lines[++n]=sprintf("{\"time\":\"%s\",\"kind\":\"%s\",\"msg\":\"%s\"}", t, k, m)
+        }
+        END {
+          printf "["
+          for(i=n;i>=1;i--) printf "%s%s", lines[i], (i>1?",":"")
+          printf "]"
+        }')
+      printf '{"events":%s}\n' "$ev_json"
+    else
+      echo '{"events":[]}'
+    fi
+    ;;
   wifi-adb)
     if [ "$2" = "on" ]; then
       setprop service.adb.tcp.port 5555
@@ -344,6 +472,9 @@ case "$1" in
     ;;
   reset-stock)
     "$0" preset travel >/dev/null
+    settings put system accelerometer_rotation 1
+    settings put secure accessibility_display_daltonizer_enabled 0
+    settings put secure reduce_bright_colors_activated 0
     echo "RESET_STOCK_OK"
     ;;
   rollback-all)
@@ -396,6 +527,15 @@ case "$1" in
     pd_type=$(cat /sys/devices/platform/charger/pd_type 2>/dev/null)
     gpu_b=$(cat /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null)
     [ -z "$gpu_b" ] && gpu_b=0
+    c0_min_now=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo 500000)
+    if [ "$gpu_b" = "1" ]; then
+      perf_mode="boost"
+    elif [ "${c0_min_now:-0}" -ge 700000 ] 2>/dev/null; then
+      perf_mode="stream"
+    else
+      perf_mode="eco"
+    fi
+    wifi_gw=$(ip route show table wlan0 2>/dev/null | awk '/default via /{print $3; exit}')
     adb_port=$(getprop service.adb.tcp.port 2>/dev/null)
     wifi_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')
     preset=$(cat "$PRESET_FILE" 2>/dev/null)
@@ -415,10 +555,10 @@ case "$1" in
     gms_ver=$(head -n 1 "$GMS_CACHE" 2>/dev/null | tr -d '\r\n"')
 
     if [ "$1" = "json-fast" ]; then
-      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"daemon_alive":%s,"preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
+      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"perf_mode":"%s","daemon_alive":%s,"preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","wifi_gw":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
         "${cap:-0}" "${vbat:-0}" "${ibat:-0}" "${vbus:-0}" "${temp:-0}" "$ap_temp_d" "${abcct_lim:-2000}" "${abcct_min:-600}" "${CHARGE_SPEED:-fast}" "${HOLD_MODE:-power_path}" "$master_ma" "$input_ma" "$usb_drops" "$usb_last_drop" "$wifi_ll" "$hold_on" "${cmd:-0 0}" "${usb_on:-0}" "${pd_type:-USB}" \
-        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$alive" "${preset:-}" \
-        "${adb_port:-}" "${wifi_ip:-}" "$zram_mb" "$ram_avail_mb" "${dura:-0}" "${gms_ver:-GMS}"
+        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$perf_mode" "$alive" "${preset:-}" \
+        "${adb_port:-}" "${wifi_ip:-}" "${wifi_gw:-}" "$zram_mb" "$ram_avail_mb" "${dura:-0}" "${gms_ver:-GMS}"
     else
       stay_on=$(settings get global stay_on_while_plugged_in 2>/dev/null)
       timeout_ms=$(settings get system screen_off_timeout 2>/dev/null)

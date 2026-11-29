@@ -20,6 +20,8 @@ public class AudioDspService extends Service {
 
     private static final String PREFS = "edge_deck_prefs";
     private static final String KEY_PROFILE = "audio_profile";
+    private static final String KEY_CUSTOM_EQ = "audio_custom_eq";
+    private static final String KEY_OUT_MODE = "audio_out_mode";
     private static final String CHANNEL_ID = "edge_deck_dsp";
     private static final int NOTIF_ID = 1301;
 
@@ -53,6 +55,57 @@ public class AudioDspService extends Service {
         return lastError;
     }
 
+    public static String getOutputMode(Context ctx) {
+        String m = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_OUT_MODE, "speaker");
+        return "headphones".equals(m) ? "headphones" : "speaker";
+    }
+
+    public static void setOutputMode(Context ctx, String mode) {
+        String clean = "headphones".equals(mode) ? "headphones" : "speaker";
+        ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_OUT_MODE, clean).apply();
+        String cur = getCurrentProfile(ctx);
+        if (!"off".equals(cur)) {
+            apply(ctx, cur);
+        }
+    }
+
+    public static String getCustomBandsCsv(Context ctx) {
+        String raw = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_CUSTOM_EQ, "0,0,0,0,0,0,0,0,0,0");
+        float[] parsed = parseBands(raw);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parsed.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(String.format(java.util.Locale.US, "%.1f", parsed[i]));
+        }
+        return sb.toString();
+    }
+
+    public static void setCustomBands(Context ctx, String csv) {
+        float[] parsed = parseBands(csv);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parsed.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(String.format(java.util.Locale.US, "%.1f", parsed[i]));
+        }
+        ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_CUSTOM_EQ, sb.toString()).apply();
+        apply(ctx, "custom");
+    }
+
+    private static float[] parseBands(String csv) {
+        float[] out = new float[EQ_CUTOFFS.length];
+        if (csv == null) return out;
+        String[] parts = csv.split(",");
+        for (int i = 0; i < Math.min(parts.length, out.length); i++) {
+            try {
+                float v = Float.parseFloat(parts[i].trim());
+                if (v < -6.0f) v = -6.0f;
+                if (v > 6.0f) v = 6.0f;
+                out[i] = v;
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
     public static void apply(Context ctx, String profile) {
         String p = sanitize(profile);
         ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_PROFILE, p).apply();
@@ -80,7 +133,7 @@ public class AudioDspService extends Service {
     }
 
     private static String sanitize(String p) {
-        if ("voice".equals(p) || "game".equals(p) || "cinema".equals(p)) return p;
+        if ("voice".equals(p) || "game".equals(p) || "cinema".equals(p) || "custom".equals(p)) return p;
         return "off";
     }
 
@@ -159,31 +212,42 @@ public class AudioDspService extends Service {
             float inputGain;
             float limiterCeiling;
 
+            String outMode = getOutputMode(this);
+            boolean isHeadphones = "headphones".equals(outMode);
+
             switch (profile) {
                 case "voice":
                     gains = EQ_VOICE;
-                    mbcRatio = 2.2f;
+                    mbcRatio = isHeadphones ? 1.5f : 2.2f;
                     mbcThresh = -24f;
-                    mbcPostGain = 2.0f;
-                    inputGain = 0.5f;
-                    limiterCeiling = -1.0f;
+                    mbcPostGain = isHeadphones ? 0.8f : 2.0f;
+                    inputGain = isHeadphones ? 0.0f : 0.5f;
+                    limiterCeiling = isHeadphones ? -0.3f : -1.0f;
                     break;
                 case "game":
                     gains = EQ_GAME;
-                    mbcRatio = 1.8f;
+                    mbcRatio = isHeadphones ? 1.4f : 1.8f;
                     mbcThresh = -22f;
-                    mbcPostGain = 1.5f;
-                    inputGain = 0.5f;
-                    limiterCeiling = -0.8f;
+                    mbcPostGain = isHeadphones ? 0.6f : 1.5f;
+                    inputGain = isHeadphones ? 0.0f : 0.5f;
+                    limiterCeiling = isHeadphones ? -0.3f : -0.8f;
+                    break;
+                case "custom":
+                    gains = parseBands(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_CUSTOM_EQ, "0,0,0,0,0,0,0,0,0,0"));
+                    mbcRatio = isHeadphones ? 1.3f : 1.6f;
+                    mbcThresh = -20f;
+                    mbcPostGain = isHeadphones ? 0.0f : 1.0f;
+                    inputGain = 0.0f;
+                    limiterCeiling = isHeadphones ? -0.3f : -0.8f;
                     break;
                 case "cinema":
                 default:
                     gains = EQ_CINEMA;
-                    mbcRatio = 2.4f;
+                    mbcRatio = isHeadphones ? 1.6f : 2.4f;
                     mbcThresh = -26f;
-                    mbcPostGain = 2.8f;
-                    inputGain = 1.0f;
-                    limiterCeiling = -1.0f;
+                    mbcPostGain = isHeadphones ? 1.0f : 2.8f;
+                    inputGain = isHeadphones ? 0.0f : 1.0f;
+                    limiterCeiling = isHeadphones ? -0.3f : -1.0f;
                     break;
             }
 
@@ -252,6 +316,7 @@ public class AudioDspService extends Service {
             case "voice":  label = "YouTube / Речь"; break;
             case "game":   label = "Игры / Детали"; break;
             case "cinema": label = "Фильмы / Динамики+"; break;
+            case "custom": label = "Свой 10-полосный"; break;
             default:       label = "Активен"; break;
         }
 

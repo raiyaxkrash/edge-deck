@@ -98,6 +98,7 @@
       -webkit-tap-highlight-color: transparent;
       user-select: none;
     }
+    input { user-select: text; }
 
     html, body {
       margin: 0;
@@ -126,6 +127,9 @@
 
     /* === FIXED LEFT NAVIGATION RAIL === */
     .ed-rail {
+      position: sticky;
+      top: 0;
+      height: 100vh;
       background: var(--bg-rail);
       border-right: 1px solid var(--border-subtle);
       padding: 12px 10px;
@@ -551,9 +555,11 @@
 
     /* Segmented Calibrated Bar */
     .seg-bar { display: grid; gap: 3px; padding: 3px; }
-    .seg-bar.dimmed { opacity: 0.5; pointer-events: none; }
+    .seg-bar.dimmed { opacity: 0.72; }
     .seg-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg-3 { grid-template-columns: repeat(3, 1fr); }
     .seg-4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-5 { grid-template-columns: repeat(5, 1fr); }
     .seg-6 { grid-template-columns: repeat(6, 1fr); }
     .seg-btn {
       border: 1px solid transparent;
@@ -851,6 +857,116 @@
     .ref-text { font-size: 11.5px; line-height: 1.4; color: var(--ink-secondary); }
     .ref-text code { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-primary); }
 
+    /* Hardware Sliders, Display Strip, Event Log, Ping & 10-Band EQ */
+    .display-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .display-row {
+      display: grid;
+      grid-template-columns: 1.45fr auto auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .slider-field {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+    }
+    .hw-range {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 5px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      outline: none;
+      cursor: pointer;
+    }
+    .hw-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      background: var(--accent);
+      border: 1px solid var(--accent-border);
+      cursor: pointer;
+    }
+    .hw-input {
+      background: var(--bg-well);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--r-cell);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 6px 9px;
+      min-height: 34px;
+      outline: none;
+      width: 148px;
+    }
+    .hw-input:focus { border-color: var(--accent); }
+
+    .event-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 174px;
+      overflow-y: auto;
+    }
+    .event-row {
+      display: grid;
+      grid-template-columns: 60px auto 1fr;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 8px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+    .eq-sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+      padding: 8px 8px 6px;
+      margin-top: 6px;
+    }
+    .eq-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .eq-vslider-wrap {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .eq-vslider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 72px;
+      height: 4px;
+      transform: rotate(-90deg);
+      background: var(--border-strong);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    .eq-vslider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 2px;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .eq-col-val { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: var(--accent); }
+    .eq-col-freq { font-family: var(--font-mono); font-size: 9px; color: var(--ink-dim); }
+
     /* Footer */
     .ed-footer {
       border-top: 1px solid var(--border-subtle);
@@ -872,6 +988,8 @@
     @media (max-width: 860px) {
       .ed-shell { grid-template-columns: 1fr; }
       .ed-rail {
+        position: static;
+        height: auto;
         border-right: 0;
         border-bottom: 1px solid var(--border-subtle);
         padding: 9px 12px;
@@ -891,6 +1009,9 @@
         grid-template-columns: 1fr;
       }
       .grid-2, .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .display-row { grid-template-columns: 1fr; }
+      .seg-5 { grid-template-columns: repeat(3, 1fr); }
+      .eq-sliders-grid { grid-template-columns: repeat(5, 1fr); }
     }
 
     @media (max-width: 540px) {
@@ -1205,10 +1326,68 @@
             </button>
           </div>
 
+          <!-- Display Calibration Strip (Brightness, Timeout, Grayscale, Extra Dim, Rotation, Night Temp) -->
+          <div class="module display-strip">
+            <div class="section-hdr">
+              <span class="tech-lbl">ЭКРАН И ОТОБРАЖЕНИЕ</span>
+              <span id="displaySummaryChip" class="code-chip">ЯРКОСТЬ --% · 60С</span>
+            </div>
+
+            <div class="display-row">
+              <div class="well slider-field">
+                <span class="tech-lbl" style="white-space:nowrap;">ЯРКОСТЬ</span>
+                <input id="rngBright" class="hw-range" type="range" min="5" max="255" value="165" />
+                <span id="valBright" class="mono" style="font-size:12px;font-weight:700;min-width:38px;text-align:right;">65%</span>
+              </div>
+
+              <div class="well seg-bar seg-3 mono" id="timeoutBar" style="width:174px;">
+                <button type="button" data-timeout="60000" class="seg-btn" style="min-height:30px;font-size:11px;">1 м</button>
+                <button type="button" data-timeout="300000" class="seg-btn" style="min-height:30px;font-size:11px;">5 м</button>
+                <button type="button" data-timeout="1800000" class="seg-btn" style="min-height:30px;font-size:11px;">30 м</button>
+              </div>
+
+              <div class="well seg-bar seg-2 mono" id="rotateBar" style="width:154px;">
+                <button type="button" data-rotate="auto" class="seg-btn" style="min-height:30px;font-size:11px;">Авто</button>
+                <button type="button" data-rotate="landscape" class="seg-btn" style="min-height:30px;font-size:11px;">Горизонт</button>
+              </div>
+            </div>
+
+            <div class="grid-3">
+              <button id="tglGrayscale" type="button" class="hw-switch-card" style="min-height:46px;padding:7px 10px;">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">ЧБ экран (чтение)</div>
+                  <div id="subGrayscale" class="hw-sw-sub">Цветной режим</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblGrayscale" class="rocker-state">ВЫКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+
+              <button id="tglExtraDim" type="button" class="hw-switch-card amber" style="min-height:46px;padding:7px 10px;">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">Сверхтёмный (Extra Dim)</div>
+                  <div id="subExtraDim" class="hw-sw-sub">Обычный минимум</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblExtraDim" class="rocker-state">ВЫКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+
+              <div class="well slider-field" style="min-height:46px;padding:6px 10px;">
+                <span class="tech-lbl" style="white-space:nowrap;">ТЁПЛЫЙ</span>
+                <input id="rngNightTemp" class="hw-range" type="range" min="2000" max="4500" step="100" value="2850" />
+                <span id="valNightTemp" class="mono" style="font-size:11px;font-weight:700;min-width:44px;text-align:right;">2850K</span>
+              </div>
+            </div>
+          </div>
+
           <div class="module console-dock">
             <div class="dock-group">
               <button id="btnArtemis" type="button" class="btn-hw btn-hw-primary">Открыть Artemis (Второй экран)</button>
-              <button id="btnYouTube" type="button" class="btn-hw btn-hw-secondary">Открыть YouTube</button>
+              <button id="btnArtemisMonitor" type="button" class="btn-hw btn-hw-secondary" title="Включить сценарий Второй монитор и запустить Artemis">M1 + Artemis</button>
+              <button id="btnYouTube" type="button" class="btn-hw btn-hw-secondary">YouTube</button>
             </div>
 
             <div class="dock-group">
@@ -1345,28 +1524,44 @@
 
             <div class="module" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
               <div class="section-hdr">
-                <span class="tech-lbl">КОНТРОЛЛЕРЫ И ДИАГНОСТИКА USB-C</span>
-                <span id="accCableBadge" class="code-chip ok">USB: 0 обрывов</span>
-              </div>
-              <div class="diag-list">
-                <div class="well diag-row">
-                  <span style="color:var(--ink-secondary);">Шина заряда / вход USB-C</span>
-                  <span id="diagMasterInput">-- / -- мА</span>
-                </div>
-                <div class="well diag-row">
-                  <span style="color:var(--ink-secondary);">Диапазон токов abcct</span>
-                  <span id="diagAbcct">мин -- А · макс -- А</span>
-                </div>
-                <div class="well diag-row">
-                  <span style="color:var(--ink-secondary);">Термозащита батареи</span>
-                  <span id="diagTherm">PAUSE 45°C / RESUME 42°C</span>
-                </div>
-                <div class="well diag-row">
-                  <span style="color:var(--ink-secondary);">Обрывы кабеля USB-C</span>
-                  <span id="cableDiagText">0 сбоев</span>
+                <span class="tech-lbl">КОНТРОЛЛЕРЫ И ЖУРНАЛ USB-C</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span id="accCableBadge" class="code-chip ok">USB: 0 обрывов</span>
+                  <div class="well seg-bar seg-2 mono" style="width:138px;padding:2px;">
+                    <button id="pwrSubTabDiag" type="button" class="seg-btn active" style="min-height:24px;font-size:10px;padding:2px 6px;">Датчики</button>
+                    <button id="pwrSubTabEvents" type="button" class="seg-btn" style="min-height:24px;font-size:10px;padding:2px 6px;">Журнал</button>
+                  </div>
                 </div>
               </div>
-              <button id="btnUsbDrops" type="button" class="btn-hw btn-hw-secondary" style="min-height:36px;">Сбросить счётчик обрывов USB-C</button>
+
+              <div id="pwrDiagView" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;flex:1;">
+                <div class="diag-list">
+                  <div class="well diag-row">
+                    <span style="color:var(--ink-secondary);">Шина заряда / вход USB-C</span>
+                    <span id="diagMasterInput">-- / -- мА</span>
+                  </div>
+                  <div class="well diag-row">
+                    <span style="color:var(--ink-secondary);">Диапазон токов abcct</span>
+                    <span id="diagAbcct">мин -- А · макс -- А</span>
+                  </div>
+                  <div class="well diag-row">
+                    <span style="color:var(--ink-secondary);">Термозащита батареи</span>
+                    <span id="diagTherm">PAUSE 45°C / RESUME 42°C</span>
+                  </div>
+                  <div class="well diag-row">
+                    <span style="color:var(--ink-secondary);">Обрывы кабеля USB-C</span>
+                    <span id="cableDiagText">0 сбоев</span>
+                  </div>
+                </div>
+                <button id="btnUsbDrops" type="button" class="btn-hw btn-hw-secondary" style="min-height:36px;">Сбросить счётчик обрывов USB-C</button>
+              </div>
+
+              <div id="pwrEventsView" style="display:none;flex-direction:column;justify-content:space-between;gap:7px;flex:1;">
+                <div id="powerEventsList" class="event-list">
+                  <div class="well event-row"><span>--:--</span><span class="code-chip">INFO</span><span>Загрузка журнала событий...</span></div>
+                </div>
+                <button id="btnRefreshEvents" type="button" class="btn-hw btn-hw-secondary" style="min-height:34px;font-size:11.5px;">Обновить журнал событий</button>
+              </div>
             </div>
           </div>
         </section>
@@ -1375,15 +1570,22 @@
         <section id="tab-load" class="tab-pane">
           <div class="module" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;">
             <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
-              <span class="tech-lbl" style="color:var(--ink-primary);">ЖИВОЙ МОНИТОР ЯДРА LINUX</span>
-              <span class="code-chip">2.5 С · ТОЛЬКО НА ВКЛАДКЕ</span>
+              <span class="tech-lbl" style="color:var(--ink-primary);">МОНИТОР ЯДРА</span>
               <span id="loadAvgBadge" class="mono" style="font-size:11px;color:var(--ink-secondary);">Очередь: --</span>
             </div>
-            <button id="livePollSwitch" type="button" class="rocker-btn is-on">
-              <span style="font-size:11.5px;font-weight:600;">Автообновление</span>
-              <span id="lblLivePoll" class="rocker-state">ВКЛ</span>
-              <span class="sw-track"><span class="sw-knob"></span></span>
-            </button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="tech-lbl">ПРОФИЛЬ SOC</span>
+              <div id="perfBar" class="well seg-bar seg-3 mono" style="width:186px;">
+                <button type="button" data-perf="eco" class="seg-btn" style="min-height:30px;font-size:11px;">Эко</button>
+                <button type="button" data-perf="stream" class="seg-btn" style="min-height:30px;font-size:11px;">Стрим</button>
+                <button type="button" data-perf="boost" class="seg-btn" style="min-height:30px;font-size:11px;">Буст</button>
+              </div>
+              <button id="livePollSwitch" type="button" class="rocker-btn is-on" style="min-height:34px;">
+                <span style="font-size:11px;font-weight:600;">Авто</span>
+                <span id="lblLivePoll" class="rocker-state">ВКЛ</span>
+                <span class="sw-track"><span class="sw-knob"></span></span>
+              </button>
+            </div>
           </div>
 
           <div class="soc-grid">
@@ -1482,6 +1684,15 @@
             </div>
           </div>
 
+          <div class="module" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="tech-lbl">ПИНГ СЕТИ / ХОСТА APOLLO</span>
+              <input id="pingIpInput" class="hw-input" type="text" placeholder="Шлюз или IP ПК" />
+              <button id="btnPing" type="button" class="btn-hw btn-hw-secondary" style="min-height:34px;font-size:11.5px;padding:0 11px;">Замер Ping</button>
+            </div>
+            <span id="pingResultBadge" class="code-chip">ОЖИДАНИЕ ЗАМЕРА</span>
+          </div>
+
           <div class="module" style="display:flex;flex-direction:column;gap:6px;">
             <div class="section-hdr">
               <span class="tech-lbl">ТОП АКТИВНЫХ ПРОЦЕССОВ</span>
@@ -1504,23 +1715,30 @@
         <!-- TAB 4: ЗВУК И СПРАВКА -->
         <section id="tab-system" class="tab-pane">
           <div class="module" style="display:flex;flex-direction:column;gap:9px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div>
                 <div style="font-size:14.5px;font-weight:700;">Системный звук и 10-полосный эквалайзер (DSP)</div>
                 <div id="audioHint" class="mono" style="font-size:11px;color:var(--ink-secondary);margin-top:2px;">Сток · без обработки</div>
               </div>
-              <button id="masterAudioSwitch" type="button" class="rocker-btn">
-                <span style="font-size:11.5px;font-weight:600;">Эквалайзер DSP</span>
-                <span id="lblMasterAudio" class="rocker-state">ВЫКЛ</span>
-                <span class="sw-track"><span class="sw-knob"></span></span>
-              </button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div id="audioOutBar" class="well seg-bar seg-2 mono" style="width:180px;">
+                  <button type="button" data-out="speaker" class="seg-btn active" style="min-height:30px;font-size:11px;">Динамики</button>
+                  <button type="button" data-out="headphones" class="seg-btn" style="min-height:30px;font-size:11px;">Наушники</button>
+                </div>
+                <button id="masterAudioSwitch" type="button" class="rocker-btn">
+                  <span style="font-size:11.5px;font-weight:600;">DSP</span>
+                  <span id="lblMasterAudio" class="rocker-state">ВЫКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </button>
+              </div>
             </div>
 
-            <div id="audioBar" class="well seg-bar seg-4">
-              <button type="button" data-audio="off" class="seg-btn active">Сток (выкл)</button>
-              <button type="button" data-audio="voice" class="seg-btn">YouTube и речь</button>
-              <button type="button" data-audio="game" class="seg-btn">Игры (шаги и детали)</button>
-              <button type="button" data-audio="cinema" class="seg-btn">Фильмы+ (объём и бас)</button>
+            <div id="audioBar" class="well seg-bar seg-5">
+              <button type="button" data-audio="off" class="seg-btn active">Сток</button>
+              <button type="button" data-audio="voice" class="seg-btn">YouTube / Речь</button>
+              <button type="button" data-audio="game" class="seg-btn">Игры</button>
+              <button type="button" data-audio="cinema" class="seg-btn">Фильмы+</button>
+              <button type="button" data-audio="custom" class="seg-btn">Свой EQ</button>
             </div>
           </div>
 
@@ -1528,10 +1746,14 @@
             <div class="module" style="display:flex;flex-direction:column;gap:7px;">
               <div class="section-hdr">
                 <span class="tech-lbl">АЧХ 10-ПОЛОСНОГО POST-EQ (31 ГЦ — 16 КГЦ)</span>
-                <span id="eqBadge" class="code-chip">FLAT · 0 dB</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="btnResetCustomEq" type="button" class="code-chip" style="cursor:pointer;display:none;">Сброс 0 dB</button>
+                  <span id="eqBadge" class="code-chip">FLAT · 0 dB</span>
+                </div>
               </div>
               <div class="well" style="padding:10px 10px 6px;">
                 <svg id="eqSvg" class="eq-svg" viewBox="0 0 460 156"></svg>
+                <div id="customEqPanel" class="eq-sliders-grid" style="display:none;"></div>
               </div>
             </div>
 
@@ -1639,8 +1861,19 @@
         gain: '+1.0 dB / +2.8 dB (+0.7 НЧ)',
         lim: '−1.0 dBFS (Anti-Rattle)',
         desc: 'Усиливает низкие частоты (62–125 Гц), сохраняя защиту встроенных 10.5" динамиков мягким лимитером.'
+      },
+      custom: {
+        gains: [0,0,0,0,0,0,0,0,0,0],
+        badge: 'CUSTOM · 10-BAND',
+        mbc: '1.6:1 @ −20 dBFS',
+        gain: '0.0 dB / +1.0 dB',
+        lim: '−0.8 dBFS (Soft Brickwall)',
+        desc: 'Пользовательская 10-полосная настройка АЧХ от 31 Гц до 16 кГц. Изменения сохраняются автоматически.'
       }
     };
+    let customBands = [0,0,0,0,0,0,0,0,0,0];
+    let pendingCustomEq = false;
+    let pendingPingHost = '';
 
     const $ = (id) => document.getElementById(id);
 
@@ -1668,6 +1901,20 @@
         d.className = 'cell-seg';
         shell.appendChild(d);
       }
+      const eqPanel = $('customEqPanel');
+      if (eqPanel) {
+        eqPanel.innerHTML = EQ_FREQS.map((f, idx) =>
+          '<div class="eq-col">' +
+            '<span id="eqVal' + idx + '" class="eq-col-val">0.0</span>' +
+            '<div class="eq-vslider-wrap"><input id="eqBand' + idx + '" class="eq-vslider" type="range" min="-6" max="6" step="0.5" value="0" data-band="' + idx + '" /></div>' +
+            '<span class="eq-col-freq">' + f + '</span>' +
+          '</div>'
+        ).join('');
+      }
+      try {
+        const savedIp = localStorage.getItem('edge_ping_host');
+        if (savedIp && $('pingIpInput')) $('pingIpInput').value = savedIp;
+      } catch (e) {}
     })();
 
     function updateTopbarHeader() {
@@ -1741,15 +1988,21 @@
     function drawEqCurve(profile) {
       const svg = $('eqSvg');
       if (!svg) return;
-      const m = EQ_META[profile] || EQ_META.off;
+      const m = Object.assign({}, EQ_META[profile] || EQ_META.off);
+      if (profile === 'custom') m.gains = customBands.slice();
+      const outMode = lastData ? String(lastData.audio_out_mode || 'speaker') : 'speaker';
+      if (outMode === 'headphones' && profile !== 'off') {
+        m.mbc = profile === 'voice' ? '1.5:1 @ −24 dBFS' : (profile === 'game' ? '1.4:1 @ −22 dBFS' : (profile === 'cinema' ? '1.6:1 @ −26 dBFS' : '1.3:1 @ −20 dBFS'));
+        m.lim = '−0.3 dBFS (Headphones)';
+      }
       const w = 460, h = 156, padL = 34, padR = 16, padT = 14, padB = 26;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
-      const yForDb = (db) => padT + ((5 - db) / 9) * plotH;
-      const accentColor = profile === 'off' ? 'var(--ink-dim)' : (profile === 'game' ? 'var(--accent)' : (profile === 'cinema' ? 'var(--amber)' : 'var(--ok)'));
+      const yForDb = (db) => padT + ((6 - db) / 12) * plotH;
+      const accentColor = profile === 'off' ? 'var(--ink-dim)' : (profile === 'game' || profile === 'custom' ? 'var(--accent)' : (profile === 'cinema' ? 'var(--amber)' : 'var(--ok)'));
       let html = '';
 
-      [4, 2, 0, -2, -4].forEach((db) => {
+      [6, 3, 0, -3, -6].forEach((db) => {
         const y = yForDb(db).toFixed(1);
         const isZero = db === 0;
         html += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="' + (isZero ? 'var(--border-strong)' : 'var(--border-subtle)') + '"' + (isZero ? '' : ' stroke-dasharray="2 3"') + '/>';
@@ -2046,8 +2299,43 @@
       setSwitchUI($('tglWifiLl'), $('lblWifiLl'), wifiLlOn);
       $('subWifiLl').textContent = wifiLlOn ? 'CAM · Без микроснов' : 'Обычный режим';
 
+      // Display calibration controls
+      const brightRaw = Math.max(1, Math.min(255, Number(data.brightness ?? 128)));
+      const brightPct = Math.round((brightRaw / 255) * 100);
+      const timeoutMs = Number(data.timeout_ms ?? 60000);
+      const autoRot = Number(data.auto_rotate ?? 1) === 1;
+      const grayOn = Number(data.grayscale ?? 0) === 1;
+      const extraDimOn = Number(data.extra_dim ?? 0) === 1;
+      const extraDimLvl = Number(data.extra_dim_level ?? 50);
+      const nightTemp = Number(data.night_temp ?? 2850);
+      const perfMode = String(data.perf_mode || (gpuOn ? 'boost' : 'eco'));
+
+      if (document.activeElement !== $('rngBright')) $('rngBright').value = brightRaw;
+      $('valBright').textContent = brightPct + '%';
+      const tMinStr = timeoutMs >= 60000 ? (Math.round(timeoutMs / 60000) + ' МИН') : (Math.round(timeoutMs / 1000) + 'С');
+      $('displaySummaryChip').textContent = 'ЯРКОСТЬ ' + brightPct + '% · ' + tMinStr + (grayOn ? ' · ЧБ' : '') + (extraDimOn ? ' · DIM' : '');
+      document.querySelectorAll('#timeoutBar button').forEach((b) => b.classList.toggle('active', Number(b.dataset.timeout) === timeoutMs));
+      document.querySelectorAll('#rotateBar button').forEach((b) => b.classList.toggle('active', (b.dataset.rotate === 'auto') === autoRot));
+      setSwitchUI($('tglGrayscale'), $('lblGrayscale'), grayOn);
+      $('subGrayscale').textContent = grayOn ? 'Монохром (ЧБ)' : 'Цветной режим';
+      setSwitchUI($('tglExtraDim'), $('lblExtraDim'), extraDimOn);
+      $('subExtraDim').textContent = extraDimOn ? ('Затемнение ' + extraDimLvl + '%') : 'Обычный минимум';
+      if (document.activeElement !== $('rngNightTemp')) $('rngNightTemp').value = nightTemp;
+      $('valNightTemp').textContent = nightTemp + 'K';
+
+      // Perf bar & Ping default gateway
+      document.querySelectorAll('#perfBar button').forEach((b) => {
+        b.classList.remove('active', 'amber-active', 'ok-active');
+        if (b.dataset.perf === perfMode) {
+          b.classList.add(perfMode === 'boost' ? 'amber-active' : (perfMode === 'stream' ? 'ok-active' : 'active'));
+        }
+      });
+      if ($('pingIpInput') && !$('pingIpInput').value && data.wifi_gw) {
+        $('pingIpInput').placeholder = 'Шлюз: ' + data.wifi_gw;
+      }
+
       if ($('gedBoostVal')) {
-        $('gedBoostVal').textContent = gpuOn ? 'BOOST ON (600 МГц)' : 'SMART (299 МГц)';
+        $('gedBoostVal').textContent = gpuOn ? 'BOOST ON (600 МГц)' : (perfMode === 'stream' ? 'SMART STREAM' : 'ECO (299 МГц)');
       }
 
       $('daemonNote').textContent = daemonAlive
@@ -2056,26 +2344,42 @@
 
       // Audio DSP
       const aProf = String(data.audio_profile || 'off');
+      const aOutMode = String(data.audio_out_mode || 'speaker');
+      if (data.audio_custom_bands && !pendingCustomEq) {
+        const parsed = String(data.audio_custom_bands).split(',').map((x) => Math.max(-6, Math.min(6, Number(x) || 0)));
+        if (parsed.length === 10) customBands = parsed;
+      }
       if (aProf !== 'off') setSavedAudioProfile(aProf);
       const dspOn = aProf !== 'off';
       const aActive = Number(data.audio_active ?? 0) === 1;
       const aErr = String(data.audio_error || '');
-      const aBadges = { off: 'DSP ВЫКЛ', voice: 'DSP · РЕЧЬ', game: 'DSP · ИГРЫ', cinema: 'DSP · ФИЛЬМЫ' };
+      const aBadges = { off: 'DSP ВЫКЛ', voice: 'DSP · РЕЧЬ', game: 'DSP · ИГРЫ', cinema: 'DSP · ФИЛЬМЫ', custom: 'DSP · СВОЙ' };
       const aLabels = {
         off: 'Сток · эквалайзер выключен',
         voice: aActive ? 'Включено · речь и выравнивание громкости' : 'Запуск профиля YouTube...',
         game: aActive ? 'Включено · акцент на шагах и деталях' : 'Запуск игрового профиля...',
-        cinema: aActive ? 'Включено · усиление динамиков + объёмный бас' : 'Запуск профиля Фильмы+...'
+        cinema: aActive ? 'Включено · усиление динамиков + объёмный бас' : 'Запуск профиля Фильмы+...',
+        custom: aActive ? 'Включено · пользовательский 10-полосный EQ' : 'Запуск своего профиля...'
       };
       setSwitchUI($('masterAudioSwitch'), $('lblMasterAudio'), dspOn);
       $('audioBar').classList.toggle('dimmed', !dspOn);
       $('badgeAudio').textContent = aBadges[aProf] || 'DSP ВЫКЛ';
-      $('audioHint').textContent = aErr ? ('Ошибка DSP: ' + aErr) : (aLabels[aProf] || 'Сток');
+      $('audioHint').textContent = aErr ? ('Ошибка DSP: ' + aErr) : ((aLabels[aProf] || 'Сток') + ' · ' + (aOutMode === 'headphones' ? 'Наушники' : 'Динамики'));
       document.querySelectorAll('#audioBar button').forEach((btn) => {
         const p = btn.dataset.audio;
         btn.classList.remove('active', 'amber-active');
         if (p === aProf) btn.classList.add(p === 'cinema' ? 'amber-active' : 'active');
       });
+      document.querySelectorAll('#audioOutBar button').forEach((btn) => btn.classList.toggle('active', btn.dataset.out === aOutMode));
+      const showCustom = aProf === 'custom';
+      $('customEqPanel').style.display = showCustom ? 'grid' : 'none';
+      $('btnResetCustomEq').style.display = showCustom ? 'inline-block' : 'none';
+      for (let i = 0; i < 10; i++) {
+        const sl = $('eqBand' + i);
+        const vl = $('eqVal' + i);
+        if (sl && document.activeElement !== sl) sl.value = customBands[i];
+        if (vl) vl.textContent = (customBands[i] > 0 ? '+' : '') + customBands[i].toFixed(1);
+      }
       drawEqCurve(aProf);
     }
 
@@ -2208,6 +2512,42 @@
         renderTelemetry(d);
         $('feedbackMsg').textContent = 'Фоновый кэш очищен · свободно ОЗУ: ' + (Number(d.ram_avail_mb ?? 0)) + ' МБ';
         if (activeTab === 'load') requestLoad();
+      } catch (e) {}
+    };
+    window.__onPowerEvents = function(jsonStr) {
+      try {
+        const res = JSON.parse(jsonStr);
+        const list = Array.isArray(res.events) ? res.events : [];
+        if (list.length === 0) {
+          $('powerEventsList').innerHTML = '<div class="well event-row"><span>--:--</span><span class="code-chip">ПУСТО</span><span>Событий питания пока не зафиксировано</span></div>';
+          return;
+        }
+        $('powerEventsList').innerHTML = list.map((ev) => {
+          const kind = String(ev.kind || 'INFO');
+          const cls = (kind === 'USB_DROP' || kind === 'THERM_PAUSE') ? 'amber' : (kind === 'HOLD_ON' || kind === 'THERM_RESUME' ? 'ok' : '');
+          return '<div class="well event-row">' +
+            '<span style="color:var(--ink-dim);">' + escapeHtml(ev.time || '--') + '</span>' +
+            '<span class="code-chip ' + cls + '">' + escapeHtml(kind) + '</span>' +
+            '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ev.msg || '') + '</span>' +
+          '</div>';
+        }).join('');
+      } catch (e) {}
+    };
+    window.__onPingDone = function(jsonStr) {
+      $('btnPing').disabled = false;
+      try {
+        const p = JSON.parse(jsonStr);
+        const badge = $('pingResultBadge');
+        if (Number(p.loss_pct) >= 100) {
+          badge.className = 'code-chip danger';
+          badge.textContent = (p.target || 'HOST') + ' · НЕДОСТУПЕН (100% потерь)';
+        } else {
+          const avg = Number(p.avg_ms || 0).toFixed(1);
+          const jit = Number(p.jitter_ms || 0).toFixed(1);
+          const loss = Number(p.loss_pct || 0);
+          badge.className = 'code-chip ' + (loss > 0 || Number(avg) > 35 ? 'amber' : 'ok');
+          badge.textContent = p.target + ' · ' + avg + ' мс (jitter ' + jit + ' мс · потерь ' + loss + '%)';
+        }
       } catch (e) {}
     };
 
@@ -2399,6 +2739,153 @@
         const ok = window.EdgeBridge.openYouTube();
         $('feedbackMsg').textContent = ok ? 'Запуск YouTube...' : 'YouTube-клиент не найден';
       }
+    });
+
+    $('btnArtemisMonitor').addEventListener('click', () => {
+      if (busy) return;
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Включаю «Второй экран» и запускаю Artemis...';
+      if (hasNative) {
+        window.EdgeBridge.applyPreset('monitor', '__onActionDone');
+        setTimeout(() => { window.EdgeBridge.openArtemis(); }, 250);
+      }
+    });
+
+    // Display Calibration Controls
+    $('rngBright').addEventListener('input', (e) => {
+      $('valBright').textContent = Math.round((Number(e.target.value) / 255) * 100) + '%';
+    });
+    $('rngBright').addEventListener('change', (e) => {
+      if (busy) return;
+      const val = Number(e.target.value);
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Яркость экрана: ' + Math.round((val / 255) * 100) + '%';
+      if (hasNative) window.EdgeBridge.setBrightness(val, '__onActionDone');
+    });
+
+    document.querySelectorAll('#timeoutBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const ms = Number(btn.dataset.timeout);
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Таймаут экрана: ' + Math.round(ms / 60000) + ' мин...';
+        if (hasNative) window.EdgeBridge.setScreenTimeout(ms, '__onActionDone');
+      });
+    });
+
+    document.querySelectorAll('#rotateBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const auto = btn.dataset.rotate === 'auto';
+        setBusy(true);
+        $('feedbackMsg').textContent = auto ? 'Включаю автоповорот экрана...' : 'Фиксирую горизонтальную ориентацию...';
+        if (hasNative) window.EdgeBridge.setAutoRotate(auto, '__onActionDone');
+      });
+    });
+
+    $('tglGrayscale').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = Number(lastData.grayscale ?? 0) !== 1;
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Включаю ЧБ (монохромный) режим...' : 'Возвращаю цветной экран...';
+      if (hasNative) window.EdgeBridge.setGrayscale(next, '__onActionDone');
+    });
+
+    $('tglExtraDim').addEventListener('click', () => {
+      if (busy || !lastData) return;
+      const next = Number(lastData.extra_dim ?? 0) !== 1;
+      setBusy(true);
+      $('feedbackMsg').textContent = next ? 'Включаю сверхтёмный режим (Extra Dim)...' : 'Выключаю Extra Dim...';
+      if (hasNative) window.EdgeBridge.setExtraDim(next, Number(lastData.extra_dim_level ?? 50), '__onActionDone');
+    });
+
+    $('rngNightTemp').addEventListener('input', (e) => {
+      $('valNightTemp').textContent = e.target.value + 'K';
+    });
+    $('rngNightTemp').addEventListener('change', (e) => {
+      if (busy) return;
+      const k = Number(e.target.value);
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Температура тёплого фильтра: ' + k + 'K';
+      if (hasNative) window.EdgeBridge.setNightTemp(k, '__onActionDone');
+    });
+
+    // Power Event Log Sub-tabs
+    $('pwrSubTabDiag').addEventListener('click', () => {
+      $('pwrSubTabDiag').classList.add('active');
+      $('pwrSubTabEvents').classList.remove('active');
+      $('pwrDiagView').style.display = 'flex';
+      $('pwrEventsView').style.display = 'none';
+    });
+    $('pwrSubTabEvents').addEventListener('click', () => {
+      $('pwrSubTabEvents').classList.add('active');
+      $('pwrSubTabDiag').classList.remove('active');
+      $('pwrDiagView').style.display = 'none';
+      $('pwrEventsView').style.display = 'flex';
+      if (hasNative) window.EdgeBridge.getPowerEvents('__onPowerEvents');
+    });
+    $('btnRefreshEvents').addEventListener('click', () => {
+      if (hasNative) window.EdgeBridge.getPowerEvents('__onPowerEvents');
+    });
+
+    // SoC Perf Profile & Ping
+    document.querySelectorAll('#perfBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const mode = btn.dataset.perf;
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Переключаю профиль SoC: ' + btn.textContent + '...';
+        if (hasNative) window.EdgeBridge.setPerfMode(mode, '__onActionDone');
+      });
+    });
+
+    $('btnPing').addEventListener('click', () => {
+      const ip = ($('pingIpInput').value || '').trim();
+      try { if (ip) localStorage.setItem('edge_ping_host', ip); } catch (e) {}
+      $('btnPing').disabled = true;
+      $('pingResultBadge').className = 'code-chip';
+      $('pingResultBadge').textContent = 'ОПРОС ICMP...';
+      if (hasNative) window.EdgeBridge.pingHost(ip, '__onPingDone');
+    });
+
+    // Audio Output Mode & Custom 10-band EQ
+    document.querySelectorAll('#audioOutBar button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        setBusy(true);
+        $('feedbackMsg').textContent = 'Режим вывода звука: ' + btn.textContent + '...';
+        if (hasNative) window.EdgeBridge.setAudioOutputMode(btn.dataset.out, '__onActionDone');
+      });
+    });
+
+    for (let i = 0; i < 10; i++) {
+      const sl = $('eqBand' + i);
+      if (!sl) continue;
+      sl.addEventListener('input', (e) => {
+        const idx = Number(e.target.dataset.band);
+        const val = Number(e.target.value);
+        customBands[idx] = val;
+        const vl = $('eqVal' + idx);
+        if (vl) vl.textContent = (val > 0 ? '+' : '') + val.toFixed(1);
+        drawEqCurve('custom');
+      });
+      sl.addEventListener('change', () => {
+        pendingCustomEq = true;
+        if (hasNative) {
+          window.EdgeBridge.setCustomEq(customBands.map((v) => v.toFixed(1)).join(','), '__onActionDone');
+          setTimeout(() => { pendingCustomEq = false; }, 500);
+        }
+      });
+    }
+
+    $('btnResetCustomEq').addEventListener('click', () => {
+      customBands = [0,0,0,0,0,0,0,0,0,0];
+      for (let i = 0; i < 10; i++) {
+        if ($('eqBand' + i)) $('eqBand' + i).value = 0;
+        if ($('eqVal' + i)) $('eqVal' + i).textContent = '0.0';
+      }
+      drawEqCurve('custom');
+      if (hasNative) window.EdgeBridge.setCustomEq('0,0,0,0,0,0,0,0,0,0', '__onActionDone');
     });
 
     $('btnReset').addEventListener('click', () => {
