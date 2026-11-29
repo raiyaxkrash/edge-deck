@@ -336,6 +336,7 @@ public class MainActivity extends Activity {
                 case "travel":  safe = "travel";  autoAudio = "off";   break;
                 case "media":   safe = "media";   autoAudio = "voice"; break;
                 case "night":   safe = "night";   autoAudio = "off";   break;
+                case "reader":  safe = "reader";  autoAudio = "off";   break;
                 default: return;
             }
             executor.execute(() -> {
@@ -529,6 +530,19 @@ public class MainActivity extends Activity {
             }
             executor.execute(() -> {
                 RootShell.exec(CTRL + " perf " + safe, 8);
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
+        public void setAutoRules(boolean wifiSleep, boolean appProfiles, boolean readerGray, boolean thermGuard, String callback) {
+            final String cmd = CTRL + " auto-rules "
+                    + (wifiSleep ? "1" : "0") + " "
+                    + (appProfiles ? "1" : "0") + " "
+                    + (readerGray ? "1" : "0") + " "
+                    + (thermGuard ? "1" : "0");
+            executor.execute(() -> {
+                RootShell.exec(cmd, 8);
                 dispatchJs(callback, fetchJsonStatus());
             });
         }

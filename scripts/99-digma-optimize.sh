@@ -49,3 +49,24 @@ done
 # 5. Responsive 60fps UI/Freeform GPU ramp without raising idle clocks (idle stays 299 MHz / 0%)
 [ -w /sys/module/ged/parameters/ged_smart_boost ] && echo 1 > /sys/module/ged/parameters/ged_smart_boost 2>/dev/null
 [ -w /sys/kernel/ged/hal/loading_window_size ] && echo 4 > /sys/kernel/ged/hal/loading_window_size 2>/dev/null
+
+# 6. eMMC & zRAM I/O tuning (kyber reduces read latency spikes under background writes)
+if [ -d /sys/block/mmcblk0/queue ]; then
+  echo kyber > /sys/block/mmcblk0/queue/scheduler 2>/dev/null || echo bfq > /sys/block/mmcblk0/queue/scheduler 2>/dev/null
+  echo 256 > /sys/block/mmcblk0/queue/read_ahead_kb 2>/dev/null
+  echo 0 > /sys/block/mmcblk0/queue/iostats 2>/dev/null
+  echo 0 > /sys/block/mmcblk0/queue/add_random 2>/dev/null
+fi
+if [ -d /sys/block/zram0/queue ]; then
+  echo 0 > /sys/block/zram0/queue/iostats 2>/dev/null
+  echo 0 > /sys/block/zram0/queue/add_random 2>/dev/null
+fi
+
+# 7. Low-latency frame latching for 60fps streaming (Artemis) & USAP app-launch pool
+if [ -x /system_ext/bin/resetprop ]; then
+  /system_ext/bin/resetprop debug.sf.auto_latch_unsignaled true
+  /system_ext/bin/resetprop persist.device_config.runtime_native.usap_pool_enabled true
+fi
+
+# 8. Gentle background fstrim once after boot to keep eMMC write speed healthy
+(sleep 45; /system/bin/sm fstrim >/dev/null 2>&1 || /system/bin/fstrim /data >/dev/null 2>&1) &

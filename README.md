@@ -10,7 +10,7 @@
 ![Root](https://img.shields.io/badge/Root-Magisk-181C23?style=flat-square)
 ![Size](https://img.shields.io/badge/APK-93%20%D0%9A%D0%91-0E7C5B?style=flat-square)
 
-[Скачать APK (v2.1.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v2.1.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
+[Скачать APK (v3.0.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v3.0.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
 
 </div>
 
@@ -107,6 +107,7 @@ flowchart LR
 | **В дорогу** (`travel`) | 1 мин, автояркость | Обычный режим, `280 dpi` | `100%` · Быстрая `PD 20 Вт` | Сток |
 | **YouTube и чтение** (`media`) | 5 мин, тёплый свет | Обычный Wi-Fi | `80% / 70%` · `1.5 А` · От кабеля | YouTube (речь) |
 | **Ночь у розетки** (`night`) | 1 мин, мин. яркость | Ночной фильтр | `80% / 70%` · `1.5 А` · Пауза `0 1` | Сток |
+| **Читалка** (`reader`) | 5 мин, ЧБ + `2600K` | `Эко` SoC, эконом. Wi-Fi | `80% / 70%` · `1.5 А` · От кабеля | Сток |
 
 В шторку Android встраиваются **4 плитки быстрых настроек**: *«Второй экран»*, *«Игры + Bypass»*, *«Лимит 80%»* и *«Звук DSP»*.
 
@@ -139,7 +140,7 @@ sh /data/adb/service.d/99-digma-optimize.sh
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-adb install -r .\EdgeDeck-v2.1.0.apk
+adb install -r .\EdgeDeck-v3.0.0.apk
 ```
 
 Скрипт [build.ps1](build.ps1) компилирует ресурсы через `aapt2`, собирает Java 11 → DEX (`d8`), выравнивает `zipalign` и подписывает APK схемами v2/v3 (при отсутствии локального ключа автоматически создаёт `edge-deck.keystore`, исключённый из Git).
@@ -172,7 +173,7 @@ adb install -r .\EdgeDeck-v2.1.0.apk
 edge-deck/
 ├── AndroidManifest.xml
 ├── build.ps1                         # Сборка и подпись APK
-├── assets/index.html                 # WebView-интерфейс Edge Deck v2.1.0
+├── assets/index.html                 # WebView-интерфейс Edge Deck v3.0.0
 ├── res/                              # Иконки, ресурсы и Edge-to-Edge тема
 ├── src/com/digma/edgedeck/
 │   ├── MainActivity.java             # WebView, EdgeBridge и Edge-to-Edge

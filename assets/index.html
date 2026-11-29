@@ -1031,7 +1031,7 @@
         <div class="rail-brand">
           <div class="rail-brand-top">
             <span class="brand-wordmark">EDGE DECK</span>
-            <span class="brand-ver">v2.1.0</span>
+            <span class="brand-ver">v3.0.0</span>
           </div>
           <span id="rootSubtitle" class="brand-hw">Digma Pro Edge · TA2D1M01</span>
         </div>
@@ -1194,7 +1194,7 @@
 
           <div id="deckScenarios" class="scenarios-wrap">
             <div class="section-hdr">
-              <span class="tech-lbl">СЦЕНАРИИ УПРАВЛЕНИЯ (5 ПРОФИЛЕЙ DIGMA-CTRL)</span>
+              <span class="tech-lbl">СЦЕНАРИИ УПРАВЛЕНИЯ (6 ПРОФИЛЕЙ DIGMA-CTRL)</span>
               <span class="tech-lbl" style="color:var(--ink-dim);">ТАП ДЛЯ ПРИМЕНЕНИЯ</span>
             </div>
 
@@ -1232,48 +1232,60 @@
               </button>
             </div>
 
-            <div class="grid-3">
+            <div class="grid-4">
               <button type="button" data-preset="travel" class="scenario-key compact is-amber">
                 <div class="sk-head">
-                  <span class="sk-id">M3 · TRAVEL / STOCK</span>
+                  <span class="sk-id">M3 · TRAVEL</span>
                   <span class="sk-led"></span>
                 </div>
                 <div>
                   <div class="sk-title">В дорогу (до 100%)</div>
-                  <div class="sk-desc">Лимит снят: быстрая зарядка PD 20 Вт до 100%, автояркость и 1 мин таймаут.</div>
+                  <div class="sk-desc">Лимит снят: PD 20 Вт до 100%, автояркость и 1 мин.</div>
                 </div>
                 <div class="sk-specs">
-                  <span class="spec-tag">100% · БЫСТРАЯ 20 ВТ</span>
+                  <span class="spec-tag">100% · PD 20W</span>
                 </div>
               </button>
 
               <button type="button" data-preset="media" class="scenario-key compact is-ok">
                 <div class="sk-head">
-                  <span class="sk-id">M4 · MEDIA / READ</span>
+                  <span class="sk-id">M4 · MEDIA</span>
                   <span class="sk-led"></span>
                 </div>
                 <div>
                   <div class="sk-title">YouTube и чтение</div>
-                  <div class="sk-desc">Тёплый свет, 5 мин экран, речь DSP и бережный лимит 80% от кабеля.</div>
+                  <div class="sk-desc">Тёплый свет, 5 мин, DSP Речь и лимит 80%.</div>
                 </div>
                 <div class="sk-specs">
-                  <span class="spec-tag">80% · 1.5 А</span>
-                  <span class="spec-tag">DSP РЕЧЬ</span>
+                  <span class="spec-tag">80% · DSP РЕЧЬ</span>
                 </div>
               </button>
 
               <button type="button" data-preset="night" class="scenario-key compact">
                 <div class="sk-head">
-                  <span class="sk-id">M5 · NIGHT PAUSE</span>
+                  <span class="sk-id">M5 · NIGHT</span>
                   <span class="sk-led"></span>
                 </div>
                 <div>
                   <div class="sk-title">Ночь у розетки</div>
-                  <div class="sk-desc">Мин. яркость, тёплый фильтр, заряд 1.5 А до 80% и полная пауза 0 1 на ночь.</div>
+                  <div class="sk-desc">Мин. яркость, тёплый фильтр, 80% и пауза 0 1.</div>
                 </div>
                 <div class="sk-specs">
-                  <span class="spec-tag">80% · 1.5 А</span>
-                  <span class="spec-tag">ПАУЗА 0 1</span>
+                  <span class="spec-tag">80% · ПАУЗА 0 1</span>
+                </div>
+              </button>
+
+              <button type="button" data-preset="reader" class="scenario-key compact">
+                <div class="sk-head">
+                  <span class="sk-id">M6 · READER</span>
+                  <span class="sk-led"></span>
+                </div>
+                <div>
+                  <div class="sk-title">Читалка (ЧБ · Эко)</div>
+                  <div class="sk-desc">ЧБ-экран, тёплый 2600K, Эко SoC и экономный Wi-Fi.</div>
+                </div>
+                <div class="sk-specs">
+                  <span class="spec-tag">ЧБ · ECO SOC</span>
                 </div>
               </button>
             </div>
@@ -1783,6 +1795,59 @@
             </div>
           </div>
 
+          <!-- Automation Rules Module (1: Screen-off Wi-Fi, 2: App-Aware, 5: Thermal Step-Down) -->
+          <div class="module" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="section-hdr">
+              <span class="tech-lbl">УМНАЯ АВТОМАТИКА ПЛАНШЕТА (ПРАВИЛА 1 · 2 · 5)</span>
+              <span id="autoStatusBadge" class="code-chip ok">ДЕМОН ГОТОВ</span>
+            </div>
+            <div class="grid-2">
+              <button id="tglAutoWifiSleep" type="button" class="hw-switch-card is-on">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">Сон Wi-Fi LL</div>
+                  <div class="hw-sw-sub">Выкл CAM через 2 мин</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblAutoWifiSleep" class="rocker-state">ВКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+
+              <button id="tglAutoAppProf" type="button" class="hw-switch-card is-on">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">App-профили</div>
+                  <div class="hw-sw-sub">Artemis / Игры / Медиа</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblAutoAppProf" class="rocker-state">ВКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+
+              <button id="tglAutoReaderGray" type="button" class="hw-switch-card">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">ЧБ в браузере</div>
+                  <div class="hw-sw-sub">Авто-ЧБ в Chrome</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblAutoReaderGray" class="rocker-state">ВЫКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+
+              <button id="tglAutoTherm" type="button" class="hw-switch-card amber is-on">
+                <div class="hw-sw-text">
+                  <div class="hw-sw-name">Защита FPS 52°C</div>
+                  <div class="hw-sw-sub">Буст → Стрим шаг</div>
+                </div>
+                <div class="hw-sw-right">
+                  <span id="lblAutoTherm" class="rocker-state">ВКЛ</span>
+                  <span class="sw-track"><span class="sw-knob"></span></span>
+                </div>
+              </button>
+            </div>
+          </div>
+
           <div class="ref-grid">
             <div class="module ref-card">
               <div class="ref-title"><span class="code-chip">01</span> Питание от кабеля (~0 мА)</div>
@@ -1976,7 +2041,7 @@
     }
 
     function presetLabel(p) {
-      const map = { monitor: 'Второй экран', gaming: 'Игры', travel: 'Выкл (в дорогу)', media: 'YouTube', night: 'Ночь' };
+      const map = { monitor: 'Второй экран', gaming: 'Игры', travel: 'Выкл (в дорогу)', media: 'YouTube', night: 'Ночь', reader: 'Читалка' };
       return map[p] || 'Свой';
     }
 
@@ -2337,6 +2402,19 @@
       if ($('gedBoostVal')) {
         $('gedBoostVal').textContent = gpuOn ? 'BOOST ON (600 МГц)' : (perfMode === 'stream' ? 'SMART STREAM' : 'ECO (299 МГц)');
       }
+
+      // Automation Rules
+      const aWifiSlp = Number(data.auto_wifi_sleep ?? 1) === 1;
+      const aAppProf = Number(data.auto_app_profiles ?? 1) === 1;
+      const aReadGray = Number(data.auto_reader_gray ?? 0) === 1;
+      const aThermG = Number(data.auto_therm_guard ?? 1) === 1;
+      const aTag = String(data.auto_tag || '');
+      setSwitchUI($('tglAutoWifiSleep'), $('lblAutoWifiSleep'), aWifiSlp);
+      setSwitchUI($('tglAutoAppProf'), $('lblAutoAppProf'), aAppProf);
+      setSwitchUI($('tglAutoReaderGray'), $('lblAutoReaderGray'), aReadGray);
+      setSwitchUI($('tglAutoTherm'), $('lblAutoTherm'), aThermG);
+      $('autoStatusBadge').textContent = aTag ? ('АКТИВНО: ' + aTag) : 'ДЕМОН ГОТОВ';
+      $('autoStatusBadge').className = 'code-chip ' + (aTag ? 'amber' : 'ok');
 
       $('daemonNote').textContent = daemonAlive
         ? ('Фоновый контроль работает · ' + (holdActive ? ('шина ' + masterMa + ' мА') : 'штатный режим') + ' · плата ' + apTemp.toFixed(0) + ' °C')
@@ -2886,6 +2964,24 @@
       }
       drawEqCurve('custom');
       if (hasNative) window.EdgeBridge.setCustomEq('0,0,0,0,0,0,0,0,0,0', '__onActionDone');
+    });
+
+    function pushAutoRules() {
+      if (busy || !lastData) return;
+      const w = $('tglAutoWifiSleep').classList.contains('is-on');
+      const a = $('tglAutoAppProf').classList.contains('is-on');
+      const r = $('tglAutoReaderGray').classList.contains('is-on');
+      const t = $('tglAutoTherm').classList.contains('is-on');
+      setBusy(true);
+      $('feedbackMsg').textContent = 'Обновляю правила автоматики...';
+      if (hasNative) window.EdgeBridge.setAutoRules(w, a, r, t, '__onActionDone');
+    }
+    ['tglAutoWifiSleep', 'tglAutoAppProf', 'tglAutoReaderGray', 'tglAutoTherm'].forEach((id) => {
+      $(id).addEventListener('click', () => {
+        if (busy || !lastData) return;
+        $(id).classList.toggle('is-on');
+        pushAutoRules();
+      });
     });
 
     $('btnReset').addEventListener('click', () => {

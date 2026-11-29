@@ -146,6 +146,7 @@ public class AudioDspService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = (intent != null) ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_PROFILE, "off").apply();
             releaseDsp();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
@@ -156,6 +157,7 @@ public class AudioDspService extends Service {
                 ? sanitize(intent.getStringExtra(EXTRA_PROFILE))
                 : sanitize(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_PROFILE, "off"));
 
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_PROFILE, profile).apply();
         if ("off".equals(profile)) {
             releaseDsp();
             stopForeground(STOP_FOREGROUND_REMOVE);

@@ -12,6 +12,8 @@ HOLD_FLAG="/data/adb/digma-tools/hold_active"
 USB_DROPS_FILE="/data/adb/digma-tools/usb_drops"
 USB_LAST_DROP_FILE="/data/adb/digma-tools/usb_last_drop"
 EVENTS_LOG="/data/adb/digma-tools/power_events.log"
+AUTO_CONF="/data/adb/digma-tools/auto_rules.conf"
+AUTO_STATE="/data/adb/digma-tools/auto_state"
 GMS_CACHE="/data/adb/digma-tools/gms_ver.cache"
 PIDFILE="/data/adb/digma-tools/charge_limit.pid"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
@@ -262,6 +264,22 @@ case "$1" in
         echo "night" > "$PRESET_FILE"
         echo "PRESET=night"
         ;;
+      reader)
+        gaming_boost_off
+        wifi_low_latency_off
+        settings put global stay_on_while_plugged_in 0
+        settings put system screen_off_timeout 300000
+        settings put system screen_brightness_mode 0
+        settings put system screen_brightness 75
+        settings put secure night_display_activated 1
+        settings put secure night_display_color_temperature 2600
+        settings put secure accessibility_display_daltonizer 0
+        settings put secure accessibility_display_daltonizer_enabled 1
+        set_charge_on 80 70 gentle power_path
+        echo "0" > "$MON_FLAG"
+        echo "reader" > "$PRESET_FILE"
+        echo "PRESET=reader"
+        ;;
     esac
     ;;
   nightlight)
@@ -343,6 +361,13 @@ case "$1" in
       stream) soc_stream_only; echo "PERF=stream" ;;
       eco|*) soc_eco_only; echo "PERF=eco" ;;
     esac
+    ;;
+  auto-rules)
+    aw="${2:-1}"; aa="${3:-1}"; ar="${4:-0}"; at="${5:-1}"
+    printf "AUTO_WIFI_SLEEP=%s\nAUTO_WIFI_SLEEP_SEC=120\nAUTO_APP_PROFILES=%s\nAUTO_APP_READER_GRAY=%s\nAUTO_THERM_GUARD=%s\n" \
+      "$aw" "$aa" "$ar" "$at" > "$AUTO_CONF"
+    ensure_daemon
+    echo "AUTO_RULES=OK"
     ;;
   ping)
     target="$2"
@@ -536,6 +561,14 @@ case "$1" in
       perf_mode="eco"
     fi
     wifi_gw=$(ip route show table wlan0 2>/dev/null | awk '/default via /{print $3; exit}')
+    AUTO_WIFI_SLEEP=1; AUTO_APP_PROFILES=1; AUTO_APP_READER_GRAY=0; AUTO_THERM_GUARD=1
+    [ -f "$AUTO_CONF" ] && . "$AUTO_CONF"
+    WIFI_SLEEP_PAUSED=0; APP_ACTIVE="none"; THERM_STEP=0
+    [ -f "$AUTO_STATE" ] && . "$AUTO_STATE"
+    auto_tag=""
+    [ "$WIFI_SLEEP_PAUSED" = "1" ] && auto_tag="WIFI_SLEEP"
+    [ "$APP_ACTIVE" != "none" ] && [ -n "$APP_ACTIVE" ] && auto_tag="${auto_tag:+${auto_tag},}APP:${APP_ACTIVE}"
+    [ "$THERM_STEP" = "1" ] && auto_tag="${auto_tag:+${auto_tag},}THERM_STEP"
     adb_port=$(getprop service.adb.tcp.port 2>/dev/null)
     wifi_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')
     preset=$(cat "$PRESET_FILE" 2>/dev/null)
@@ -555,9 +588,11 @@ case "$1" in
     gms_ver=$(head -n 1 "$GMS_CACHE" 2>/dev/null | tr -d '\r\n"')
 
     if [ "$1" = "json-fast" ]; then
-      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"perf_mode":"%s","daemon_alive":%s,"preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","wifi_gw":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
+      printf '{"root":true,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"perf_mode":"%s","auto_wifi_sleep":%s,"auto_app_profiles":%s,"auto_reader_gray":%s,"auto_therm_guard":%s,"auto_tag":"%s","daemon_alive":%s,"preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","wifi_gw":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
         "${cap:-0}" "${vbat:-0}" "${ibat:-0}" "${vbus:-0}" "${temp:-0}" "$ap_temp_d" "${abcct_lim:-2000}" "${abcct_min:-600}" "${CHARGE_SPEED:-fast}" "${HOLD_MODE:-power_path}" "$master_ma" "$input_ma" "$usb_drops" "$usb_last_drop" "$wifi_ll" "$hold_on" "${cmd:-0 0}" "${usb_on:-0}" "${pd_type:-USB}" \
-        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$perf_mode" "$alive" "${preset:-}" \
+        "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$perf_mode" \
+        "${AUTO_WIFI_SLEEP:-1}" "${AUTO_APP_PROFILES:-1}" "${AUTO_APP_READER_GRAY:-0}" "${AUTO_THERM_GUARD:-1}" "${auto_tag:-}" \
+        "$alive" "${preset:-}" \
         "${adb_port:-}" "${wifi_ip:-}" "${wifi_gw:-}" "$zram_mb" "$ram_avail_mb" "${dura:-0}" "${gms_ver:-GMS}"
     else
       stay_on=$(settings get global stay_on_while_plugged_in 2>/dev/null)
