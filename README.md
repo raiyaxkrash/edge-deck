@@ -2,10 +2,15 @@
 
 # Edge Deck
 
-**Аппаратный пульт управления для Digma Pro Edge (`TA2D1M01`)**  
-Питание от кабеля без износа батареи · Живой монитор ядра · Системный 10-полосный DSP
+**Системный пульт управления для планшета Digma Pro Edge (`TA2D1M01`)**  
+Настоящий байпас питания от кабеля · Живой монитор ядра · Системный 10-полосный DSP
 
-[Скачать APK (v2.1.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v2.1.0) · [Интерфейс](#интерфейс) · [Сценарии](#сценарии) · [Установка](#установка)
+![Platform](https://img.shields.io/badge/Android-14%20(SDK%2034)-1f2937?style=flat-square&logo=android&logoColor=27a68c)
+![SoC](https://img.shields.io/badge/SoC-Helio%20G85%20%7C%20Mali--G52-1f2937?style=flat-square)
+![Root](https://img.shields.io/badge/Root-Magisk-1f2937?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v2.1.0-0f5c4d?style=flat-square)
+
+[Скачать APK (v2.1.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v2.1.0) · [Интерфейс](#интерфейс) · [Что улучшает](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Установка](#установка-и-сборка)
 
 </div>
 
@@ -13,85 +18,148 @@
 
 ## Интерфейс
 
+<p align="center">
+  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck — вкладка Пульт" width="100%" />
+</p>
+<p align="center"><sub><b>Пульт</b> — главный тумблер <code>ВКЛ / ВЫКЛ</code>, 5 связанных с питанием сценариев, аппаратные переключатели и быстрый запуск <b>Artemis / YouTube</b></sub></p>
+
 <table>
   <tr>
-    <td width="50%">
-      <img src="docs/screenshots/tab1_deck.png" alt="Пульт" />
-      <p align="center"><sub><b>Пульт</b> — главный тумблер ВКЛ/ВЫКЛ, сценарии и быстрые переключатели</sub></p>
-    </td>
-    <td width="50%">
+    <td width="33.3%" valign="top">
       <img src="docs/screenshots/tab2_power.png" alt="Питание" />
-      <p align="center"><sub><b>Питание</b> — поток энергии, шина USB-C / PD и лимиты заряда</sub></p>
+      <p align="center"><sub><b>Питание</b> — поток энергии, шина USB-C/PD, лимит 70–100%, скорость и диагностика кабеля</sub></p>
     </td>
-  </tr>
-  <tr>
-    <td width="50%">
+    <td width="33.3%" valign="top">
       <img src="docs/screenshots/tab3_load.png" alt="Нагрузка" />
-      <p align="center"><sub><b>Нагрузка</b> — кластеры A55/A75, Mali-G52, zRAM, Wi-Fi 5 ГГц и процессы</sub></p>
+      <p align="center"><sub><b>Нагрузка</b> — дельта CPU по кластерам <code>A55/A75</code>, GPU <code>Mali-G52</code>, сжатие <code>zRAM</code> и топ процессов</sub></p>
     </td>
-    <td width="50%">
+    <td width="33.3%" valign="top">
       <img src="docs/screenshots/tab4_sound.png" alt="Звук и справка" />
-      <p align="center"><sub><b>Звук и справка</b> — системный 10-полосный эквалайзер и документация</sub></p>
+      <p align="center"><sub><b>Звук и справка</b> — системный 10-пол. DSP и встроенный словарь всех модулей</sub></p>
     </td>
   </tr>
 </table>
 
----
-
-## Ключевые подсистемы
-
-- **Power-Path Hold (`~0 мА` на батарее)**  
-  При достижении порога (например, `80%`) демон `charge-limit-loop.sh` не гоняет аккумулятор циклами разряда, а отключает вспомогательный чарджер `upm6915` и каждые `10 с` подбирает ток `upm6910` (`120–1980 мА`) точно под потребление экрана и системы. Дополнительно удерживается нижний предел термоконтроля MediaTek (`600 мА` вместо стокового сброса в `0 мА`) и ведётся учёт обрывов USB-C.
-
-- **Монитор нагрузки без расхода в фоне**  
-  Вкладка «Нагрузка» считывает реальную дельту `/proc/stat` для `6× Cortex-A55` и `2× Cortex-A75`, загрузку/частоту `Mali-G52 MC2`, степень сжатия `zRAM (LZ4)` и температуры узлов только пока открыта пользователем.
-
-- **Системный звук и шторка Android**  
-  [AudioDspService](src/com/digma/edgedeck/AudioDspService.java) применяет 3-полосный компрессор, 10-полосный Post-EQ и защитный лимитер ко всему системному аудиопотоку, а 3 плитки `Quick Settings` дают мгновенный доступ из шторки.
+> Две темы оформления (**Алюминий** / **Графит**), плавный `edge-to-edge` вывод без системных полос и **0% нагрузки на GPU в простое** (никаких фоновых CSS-анимаций, а вкладка «Нагрузка» опрашивает ядро только пока открыта).
 
 ---
 
-## Сценарии
+## Сток vs Edge Deck
 
-| Сценарий | Экран | Сеть и CPU/GPU | Заряд и удержание |
-| :--- | :--- | :--- | :--- |
-| **Второй монитор** (`monitor`) | 30 мин, 65% | Wi-Fi CAM + базовый порог CPU | `80% / 70%` · `1.5 А` · От кабеля |
-| **Игры от розетки** (`gaming`) | 30 мин, 76%, DND | Wi-Fi CAM + буст CPU/GPU | От `25%` · `1.5 А` · От кабеля |
-| **В дорогу** (`travel`) | 1 мин, автояркость | Штатный режим | `100%` · Быстрая `PD 20 Вт` |
-| **YouTube и чтение** (`media`) | 5 мин, тёплый свет | Звук *Речь DSP* | `80% / 70%` · `1.5 А` · От кабеля |
-| **Ночь у розетки** (`night`) | 1 мин, мин. яркость | Ночной фильтр | `80% / 70%` · `1.5 А` · Пауза `0 1` |
+| Параметр | Заводская прошивка | Edge Deck + скрипты |
+| :--- | :--- | :--- |
+| **Работа у розетки** | Постоянный дозаряд до `100%` (`4.35 В`) и нагрев | **Power-Path Hold** на `80%`: питание идёт от кабеля, ток батареи `~0 мА` |
+| **Зарядка при включённом экране** | MediaTek `abcct` при `50 °C` плавно сбрасывает ток в `0 мА` | Безопасный термопорог `600 мА`, жёсткая пауза только при `45 °C` батареи |
+| **Стриминг в Apollo / Artemis** | Микросны Wi-Fi вызывают рывки картинки и задержку | **Wi-Fi Low-Latency** (`CAM=1` + `ForceEnable:1`) и ровный порог CPU |
+| **Многозадачность (6 ГБ ОЗУ)** | `DuraSpeed` агрессивно выгружает приложения в фоне | `DuraSpeed` выключен, **`2.5 ГБ LZ4 zRAM`**, подавлен спам `logd` |
+| **Звук встроенных динамиков** | Плоское звучание, возможный перегруз на пиках | Глобальный `DynamicsProcessing`: 3-пол. компрессор, 10-пол. EQ и лимитер |
 
 ---
 
-## Установка
+## Как работает Power-Path Hold
 
-> Требуется разблокированный загрузчик и **Magisk** (проверено на `TA2D1M01` / Android 14).
+Обычные ограничители заряда просто отрубают контроллер (`0 1`), заставляя батарею постоянно гонять цикл `80% → 70% → 80%`. **Edge Deck** использует особенности контроллеров `upm6910` + `upm6915`:
+
+```mermaid
+flowchart LR
+  USB["USB-C (PD / 5V)"] -->|"upm6915 выкл (500 мА лимит)"| CHIP["upm6910 (current_cmd = 0 0)"]
+  CHIP -->|"Ток 120..1980 мА шаг 60 мА"| VSYS["Шина системы VSYS (экран + SoC)"]
+  CHIP -.->|"Автоподстройка раз в 10 с: Ibat ≈ 0 мА"| BAT["Батарея (80% · ~4.08 В)"]
+```
+
+- Пока нагрузка меняется (яркость, Wi-Fi, декодирование), [charge-limit-loop.sh](scripts/charge-limit-loop.sh) удерживает ток батареи внутри мёртвой зоны `[-40 .. +60 мА]`.
+- В глубоком сне предусмотрена страховка `STOP_PCT + 2%` (`0 1`), чтобы минимальный шаг `120 мА` не перезаряжал ячейку.
+- Во вкладке **«Питание»** доступен переключатель на классическую **Полную паузу (`0 1`)** и учёт микрообрывов кабеля USB-C.
+
+---
+
+## Сценарии и плитки шторки
+
+Каждый сценарий автоматически настраивает не только экран и сеть, но и **весь профиль питания** (лимит, мощность до порога и режим удержания):
+
+| Сценарий | Экран | Сеть и ядро | Лимит и питание | Аудио DSP |
+| :--- | :--- | :--- | :--- | :--- |
+| **Второй монитор** (`monitor`) | 30 мин, 65% | Wi-Fi CAM + порог CPU + `ged_smart_boost` | `80% / 70%` · `1.5 А` · От кабеля | Сток |
+| **Игры от розетки** (`gaming`) | 30 мин, 76%, DND | Wi-Fi CAM + буст CPU/GPU + очистка ОЗУ | От `25%` · `1.5 А` · От кабеля | Игры |
+| **В дорогу** (`travel`) | 1 мин, автояркость | Обычный режим, `280 dpi` | `100%` · Быстрая `PD 20 Вт` | Сток |
+| **YouTube и чтение** (`media`) | 5 мин, тёплый свет | Обычный Wi-Fi | `80% / 70%` · `1.5 А` · От кабеля | YouTube (речь) |
+| **Ночь у розетки** (`night`) | 1 мин, мин. яркость | Ночной фильтр | `80% / 70%` · `1.5 А` · Пауза `0 1` | Сток |
+
+В шторку Android встраиваются **3 плитки быстрых настроек**: *«Второй экран»*, *«Игры + Bypass»* и *«Лимит 80%»*.
+
+---
+
+## Установка и сборка
+
+> Требуется разблокированный загрузчик и **Magisk** (проверено на стоке `DIGMA_PRO_Edge_TA2D1M01_10.07.2026`, Android 14).
 
 <details>
-<summary><b>Развёртывание на планшете, сборка из исходников и откат</b></summary>
-
-### 1. Скрипты на планшет (`su`)
+<summary><b>1. Развёртывание системных скриптов на планшет</b></summary>
 
 ```sh
+su -c '
 mkdir -p /data/adb/digma-tools
 cp scripts/digma-ctrl /data/adb/digma-tools/digma-ctrl
 cp scripts/charge-limit-loop.sh /data/adb/digma-tools/charge-limit-loop.sh
 cp scripts/98-digma-charge-limit.sh /data/adb/service.d/98-digma-charge-limit.sh
 cp scripts/99-digma-optimize.sh /data/adb/service.d/99-digma-optimize.sh
 chmod 755 /data/adb/digma-tools/digma-ctrl /data/adb/digma-tools/charge-limit-loop.sh /data/adb/service.d/98-digma-charge-limit.sh /data/adb/service.d/99-digma-optimize.sh
+sh /data/adb/service.d/98-digma-charge-limit.sh
+sh /data/adb/service.d/99-digma-optimize.sh
+'
 ```
 
-### 2. Сборка APK (Windows, JDK 17 + Android SDK 34)
+</details>
+
+<details>
+<summary><b>2. Сборка APK из исходников (Windows, JDK 17 + Android SDK 34)</b></summary>
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 adb install -r .\EdgeDeck-v2.1.0.apk
 ```
 
-### 3. Полный возврат к стоку
+Скрипт [build.ps1](build.ps1) компилирует ресурсы через `aapt2`, собирает Java 11 → DEX (`d8`), выравнивает `zipalign` и подписывает APK схемами v2/v3 (при отсутствии локального ключа автоматически создаёт `edge-deck.keystore`, исключённый из Git).
 
-```sh
-su -c '/data/adb/digma-tools/digma-ctrl rollback-all'
+</details>
+
+<details>
+<summary><b>3. CLI-команды, ПК-утилита и полный откат</b></summary>
+
+- **Телеметрия и пресеты с планшета:**
+  ```sh
+  /data/adb/digma-tools/digma-ctrl status
+  /data/adb/digma-tools/digma-ctrl preset monitor|gaming|travel|media|night
+  /data/adb/digma-tools/digma-ctrl charge on 80 70
+  /data/adb/digma-tools/digma-ctrl hold-mode power_path|hard_pause
+  /data/adb/digma-tools/digma-ctrl charge-speed gentle|fast
+  ```
+- **Управление с ПК (включая USB-туннель `47984/47989/48010` для Apollo/Artemis):** [scripts/digma.ps1](scripts/digma.ps1)
+- **Полный возврат к заводским настройкам (одной командой):**
+  ```sh
+  su -c '/data/adb/digma-tools/digma-ctrl rollback-all'
+  ```
+
+</details>
+
+<details>
+<summary><b>4. Структура проекта</b></summary>
+
+```text
+edge-deck/
+├── AndroidManifest.xml
+├── build.ps1                         # Сборка и подпись APK
+├── assets/index.html                 # WebView-интерфейс Edge Deck v2.1.0
+├── res/                              # Иконки, ресурсы и Edge-to-Edge тема
+├── src/com/digma/edgedeck/
+│   ├── MainActivity.java             # WebView, EdgeBridge и Edge-to-Edge
+│   ├── RootShell.java                # Постоянная su-сессия с fallback
+│   ├── AudioDspService.java          # Системный эквалайзер и лимитер (DynamicsProcessing)
+│   ├── MonitorTileService.java       # Плитка шторки «Второй экран»
+│   ├── GamingTileService.java        # Плитка шторки «Игры + Bypass»
+│   └── ChargeLimitTileService.java   # Плитка шторки «Лимит 80%»
+├── scripts/                          # Демоны, CLI-контроллер, оптимизатор и ПК-скрипты
+└── docs/screenshots/                 # Скриншоты всех 4 вкладок
 ```
 
 </details>
