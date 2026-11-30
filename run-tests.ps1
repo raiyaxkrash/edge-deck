@@ -1,0 +1,37 @@
+$ErrorActionPreference = "Stop"
+$proj = $PSScriptRoot
+$tc = "c:\Projects\android-toolchain"
+$jdk = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\javac.exe"))) { $env:JAVA_HOME } else { Join-Path $tc "jdk" }
+$testOut = Join-Path $proj "build\test_classes"
+
+if (Test-Path $testOut) { Remove-Item -Recurse -Force $testOut }
+New-Item -ItemType Directory -Force -Path $testOut | Out-Null
+
+Write-Output ">>> 1. Compiling SafetyManager & unit tests..."
+& "$jdk\bin\javac.exe" --release 11 -encoding UTF-8 -d $testOut `
+  (Join-Path $proj "src\com\digma\edgedeck\SafetyManager.java") `
+  (Join-Path $proj "tests\SafetyManagerTest.java")
+if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
+
+Write-Output ">>> 2. Running Host JVM unit tests..."
+& "$jdk\bin\java.exe" -cp $testOut SafetyManagerTest
+if ($LASTEXITCODE -ne 0) { throw "Unit tests failed" }
+
+Write-Output ">>> 3. Verifying LF line endings on Android shell scripts..."
+$shellFiles = @(
+  "$proj\scripts\digma-ctrl",
+  "$proj\scripts\charge-limit-loop.sh",
+  "$proj\scripts\98-digma-charge-limit.sh",
+  "$proj\scripts\99-digma-optimize.sh",
+  "$proj\scripts\restore-system-apps.sh",
+  "$proj\magisk-module\customize.sh",
+  "$proj\magisk-module\service.sh",
+  "$proj\magisk-module\uninstall.sh"
+)
+foreach ($f in $shellFiles) {
+  $bytes = [System.IO.File]::ReadAllBytes($f)
+  if ($bytes -contains 13) {
+    throw "CRLF detected in $f"
+  }
+}
+Write-Output "ALL_TESTS_PASSED"

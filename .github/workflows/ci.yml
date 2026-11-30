@@ -1,0 +1,87 @@
+name: Edge Deck CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Shell script syntax check (sh -n)
+        run: |
+          for f in scripts/digma-ctrl scripts/*.sh magisk-module/*.sh; do
+            echo "Checking $f..."
+            sh -n "$f"
+            if grep -q $'\r' "$f"; then
+              echo "ERROR: CRLF found in $f"
+              exit 1
+            fi
+          done
+
+      - name: Compile and run Java unit tests
+        run: |
+          mkdir -p build/test_classes
+          javac --release 11 -encoding UTF-8 -d build/test_classes \
+            src/com/digma/edgedeck/SafetyManager.java \
+            tests/SafetyManagerTest.java
+          java -cp build/test_classes SafetyManagerTest
+
+      - name: Install Android SDK 34 build-tools
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34" >/dev/null
+
+      - name: Build and sign EdgeDeck APK
+        run: |
+          BT="$SDK_ROOT/build-tools/34.0.0"
+          AJAR="$SDK_ROOT/platforms/android-34/android.jar"
+          rm -rf build/ci_apk && mkdir -p build/ci_apk/gen build/ci_apk/classes build/ci_apk/dex
+          "$BT/aapt2" compile --dir res -o build/ci_apk/res.zip
+          "$BT/aapt2" link -o build/ci_apk/unaligned.apk -I "$AJAR" \
+            --manifest AndroidManifest.xml -A assets --java build/ci_apk/gen \
+            --min-sdk-version 29 --target-sdk-version 34 build/ci_apk/res.zip
+          find src build/ci_apk/gen -name '*.java' > build/ci_apk/sources.txt
+          javac --release 11 -encoding UTF-8 -classpath "$AJAR" -d build/ci_apk/classes @build/ci_apk/sources.txt
+          "$BT/d8" --min-api 29 --lib "$AJAR" --output build/ci_apk/dex $(find build/ci_apk/classes -name '*.class')
+          (cd build/ci_apk/dex && zip -0 ../unaligned.apk classes.dex)
+          "$BT/zipalign" -f -p 4 build/ci_apk/unaligned.apk build/ci_apk/aligned.apk
+          keytool -genkeypair -v -keystore build/ci_apk/ci-debug.keystore \
+            -storepass edgedeckci -keypass edgedeckci -alias ci \
+            -keyalg RSA -keysize 2048 -validity 1000 \
+            -dname "CN=Edge Deck CI, O=EdgeDeck, C=RU" >/dev/null 2>&1
+          "$BT/apksigner" sign --v2-signing-enabled true --v3-signing-enabled true \
+            --ks build/ci_apk/ci-debug.keystore --ks-key-alias ci \
+            --ks-pass pass:edgedeckci --key-pass pass:edgedeckci \
+            --out build/ci_apk/EdgeDeck-ci.apk build/ci_apk/aligned.apk
+          "$BT/apksigner" verify --verbose build/ci_apk/EdgeDeck-ci.apk
+
+      - name: Package Magisk module zip
+        run: |
+          mkdir -p build/magisk_stage/tools build/magisk_stage/META-INF/com/google/android
+          cp magisk-module/module.prop magisk-module/customize.sh magisk-module/service.sh magisk-module/uninstall.sh build/magisk_stage/
+          cp scripts/digma-ctrl scripts/charge-limit-loop.sh scripts/98-digma-charge-limit.sh scripts/99-digma-optimize.sh build/magisk_stage/tools/
+          printf '#!/sbin/sh\numask 022\necho "Install via Magisk/KernelSU"\nexit 1\n' > build/magisk_stage/META-INF/com/google/android/update-binary
+          printf '#MAGISK\n' > build/magisk_stage/META-INF/com/google/android/updater-script
+          (cd build/magisk_stage && zip -r ../EdgeDeck-Magisk-ci.zip .)
+
+      - name: Upload CI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: edge-deck-artifacts
+          path: |
+            build/ci_apk/EdgeDeck-ci.apk
+            build/EdgeDeck-Magisk-ci.zip
