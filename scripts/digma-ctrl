@@ -25,6 +25,11 @@ TELEM_OK_FILE="$TOOL_DIR/telemetry_ok"
 REC_DIR="$TOOL_DIR/recorder"
 ANOM_LOG="$REC_DIR/anomalies.log"
 LAST_PING_FILE="$TOOL_DIR/last_ping.state"
+PROF_HIST_FILE="$TOOL_DIR/profile_history.log"
+ACTIVE_STATE_FILE="$TOOL_DIR/active_profile.state"
+PRE_APPLY_SNAP="$TOOL_DIR/pre_apply.snap"
+DOCK_CONF="$TOOL_DIR/dock.conf"
+RULES_TSV="$TOOL_DIR/rules_eval.tsv"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
 
 mkdir -p "$TOOL_DIR" "$REC_DIR"
@@ -728,6 +733,200 @@ case "$1" in
     printf "%s|%s|%s|%s\n" "$now_a" "$ak" "$as" "$am" >> "$ANOM_LOG"
     echo "ANOMALY_LOGGED"
     ;;
+  apply-profile)
+    # Atomic profile apply: id source prio perf wifi_ll stay_on timeout auto_b bright night_on night_temp gray dpi chg_lim chg_spd hold_mode bypass
+    p_id=$(printf "%s" "${2:-custom}" | tr -cd 'a-zA-Z0-9_-')
+    p_src=$(printf "%s" "${3:-user}" | tr -cd 'a-zA-Z0-9_-')
+    p_prio="${4:-50}"; is_int "$p_prio" || p_prio=50
+    p_perf="${5:-eco}"
+    p_wll="${6:-0}"
+    p_stay="${7:-0}"
+    p_tout="${8:-60000}"
+    p_autob="${9:-0}"
+    p_bright="${10:-128}"
+    p_night="${11:-0}"
+    p_ntemp="${12:-2850}"
+    p_gray="${13:-0}"
+    p_dpi="${14:-280}"
+    p_lim="${15:-80}"
+    p_spd="${16:-gentle}"
+    p_hold="${17:-power_path}"
+    p_bypass="${18:-0}"
+
+    capture_baseline
+    # Safe exit check (eco + 100% + no bypass) bypasses sensor block
+    if [ "$p_perf" != "eco" ] || [ "$p_lim" -ne 100 ] || [ "$p_bypass" = "1" ]; then
+      check_telemetry_sanity || { safe_fallback_charge; echo "ERR_SENSOR_UNAVAILABLE"; exit 1; }
+    fi
+
+    # Save pre-apply snapshot for atomic rollback
+    s_stay=$(settings get global stay_on_while_plugged_in 2>/dev/null); [ "$s_stay" = "null" ] || [ -z "$s_stay" ] && s_stay=0
+    s_tout=$(settings get system screen_off_timeout 2>/dev/null); [ "$s_tout" = "null" ] || [ -z "$s_tout" ] && s_tout=60000
+    s_bm=$(settings get system screen_brightness_mode 2>/dev/null); [ "$s_bm" = "null" ] || [ -z "$s_bm" ] && s_bm=1
+    s_br=$(settings get system screen_brightness 2>/dev/null); [ "$s_br" = "null" ] || [ -z "$s_br" ] && s_br=128
+    s_nl=$(settings get secure night_display_activated 2>/dev/null); [ "$s_nl" = "null" ] || [ -z "$s_nl" ] && s_nl=0
+    s_dal=$(settings get secure accessibility_display_daltonizer_enabled 2>/dev/null); [ "$s_dal" = "null" ] || [ -z "$s_dal" ] && s_dal=0
+    s_wll=$(cat "$WIFI_LL_FLAG" 2>/dev/null || echo 0)
+    s_preset=$(cat "$PRESET_FILE" 2>/dev/null || echo travel)
+    cat > "$PRE_APPLY_SNAP" <<EOF
+S_STAY=$s_stay
+S_TOUT=$s_tout
+S_BM=$s_bm
+S_BR=$s_br
+S_NL=$s_nl
+S_DAL=$s_dal
+S_WLL=$s_wll
+S_PRESET=$s_preset
+EOF
+
+    rm -f "$VERIFY_ERR_FILE" 2>/dev/null
+    apply_ok=1
+    case "$p_perf" in
+      boost) soc_boost_only || apply_ok=0 ;;
+      stream) soc_stream_only || apply_ok=0 ;;
+      *) soc_eco_only || apply_ok=0 ;;
+    esac
+    [ "$p_wll" = "1" ] && wifi_low_latency_on || wifi_low_latency_off
+    settings put global stay_on_while_plugged_in "$p_stay"
+    settings put system screen_off_timeout "$p_tout"
+    if [ "$p_autob" = "1" ]; then
+      settings put system screen_brightness_mode 1
+    else
+      settings put system screen_brightness_mode 0
+      settings put system screen_brightness "$p_bright"
+    fi
+    settings put secure night_display_activated "$p_night"
+    settings put secure night_display_color_temperature "$p_ntemp"
+    if [ "$p_gray" = "1" ]; then
+      settings put secure accessibility_display_daltonizer 0
+      settings put secure accessibility_display_daltonizer_enabled 1
+    else
+      settings put secure accessibility_display_daltonizer_enabled 0
+    fi
+    [ "$p_dpi" = "240" ] && wm density 240 2>/dev/null || wm density reset 2>/dev/null
+
+    if [ "$p_bypass" = "1" ]; then
+      set_charge_gaming_bypass "$p_spd" "$p_hold" || apply_ok=0
+    elif [ "$p_lim" -lt 100 ] 2>/dev/null; then
+      res_pct=$((p_lim - 10)); [ "$res_pct" -lt 50 ] && res_pct=50
+      set_charge_on "$p_lim" "$res_pct" "$p_spd" "$p_hold" || apply_ok=0
+    else
+      set_charge_off "$p_spd" "$p_hold" || apply_ok=0
+    fi
+
+    if [ -s "$VERIFY_ERR_FILE" ] || [ "$apply_ok" = "0" ]; then
+      # Atomic rollback
+      if [ -f "$PRE_APPLY_SNAP" ]; then
+        . "$PRE_APPLY_SNAP"
+        soc_eco_only >/dev/null 2>&1
+        [ "$S_WLL" = "1" ] && wifi_low_latency_on || wifi_low_latency_off
+        settings put global stay_on_while_plugged_in "$S_STAY"
+        settings put system screen_off_timeout "$S_TOUT"
+        settings put system screen_brightness_mode "$S_BM"
+        settings put system screen_brightness "$S_BR"
+        settings put secure night_display_activated "$S_NL"
+        settings put secure accessibility_display_daltonizer_enabled "$S_DAL"
+        echo "$S_PRESET" > "$PRESET_FILE"
+      fi
+      ts_h=$(date '+%H:%M:%S' 2>/dev/null || echo "--:--:--")
+      printf "%s|%s|%s|ROLLBACK|%s/%s\n" "$ts_h" "$p_src" "$p_id" "$p_perf" "$p_lim" >> "$PROF_HIST_FILE"
+      tail -n 40 "$PROF_HIST_FILE" > "${PROF_HIST_FILE}.tmp" 2>/dev/null && mv "${PROF_HIST_FILE}.tmp" "$PROF_HIST_FILE" 2>/dev/null
+      echo "ERR_ATOMIC_ROLLBACK"
+      exit 1
+    fi
+
+    [ "$p_id" = "monitor" ] && echo "1" > "$MON_FLAG" || echo "0" > "$MON_FLAG"
+    echo "$p_id" > "$PRESET_FILE"
+    printf "ACTIVE_PRIO=%s\nACTIVE_SOURCE=%s\n" "$p_prio" "$p_src" > "$ACTIVE_STATE_FILE"
+    ts_h=$(date '+%H:%M:%S' 2>/dev/null || echo "--:--:--")
+    printf "%s|%s|%s|OK|%s/%s%%\n" "$ts_h" "$p_src" "$p_id" "$p_perf" "$p_lim" >> "$PROF_HIST_FILE"
+    tail -n 40 "$PROF_HIST_FILE" > "${PROF_HIST_FILE}.tmp" 2>/dev/null && mv "${PROF_HIST_FILE}.tmp" "$PROF_HIST_FILE" 2>/dev/null
+    echo "PROFILE_APPLIED=$p_id"
+    ;;
+  profile-history)
+    if [ -f "$PROF_HIST_FILE" ]; then
+      ph_json=$(tail -n 25 "$PROF_HIST_FILE" | awk -F'|' '
+        {
+          t=$1; s=$2; p=$3; st=$4; d=$5
+          gsub(/["\\]/, "", t); gsub(/["\\]/, "", s); gsub(/["\\]/, "", p); gsub(/["\\]/, "", st); gsub(/["\\]/, "", d)
+          lines[++n]=sprintf("{\"time\":\"%s\",\"source\":\"%s\",\"id\":\"%s\",\"status\":\"%s\",\"detail\":\"%s\"}", t, s, p, st, d)
+        }
+        END {
+          printf "["
+          for(i=n;i>=1;i--) printf "%s%s", lines[i], (i>1?",":"")
+          printf "]"
+        }')
+      printf '{"history":%s}\n' "$ph_json"
+    else
+      echo '{"history":[]}'
+    fi
+    ;;
+  dock)
+    DOCK_ENABLED=0; DOCK_ROLE="monitor"; DOCK_AUTO_USB=0
+    [ -f "$DOCK_CONF" ] && . "$DOCK_CONF"
+    case "$2" in
+      on)
+        role="${3:-$DOCK_ROLE}"
+        case "$role" in monitor|gaming|dashboard) ;; *) role="monitor" ;; esac
+        auto_u="${4:-$DOCK_AUTO_USB}"
+        [ "$auto_u" = "1" ] || auto_u=0
+        printf "DOCK_ENABLED=1\nDOCK_ROLE=%s\nDOCK_AUTO_USB=%s\n" "$role" "$auto_u" > "$DOCK_CONF"
+        if [ "$role" = "gaming" ]; then
+          "$0" preset gaming >/dev/null
+        elif [ "$role" = "dashboard" ]; then
+          stream_floor_on
+          wifi_low_latency_on
+          settings put global stay_on_while_plugged_in 3
+          settings put system screen_off_timeout 1800000
+          settings put system screen_brightness_mode 0
+          settings put system screen_brightness 140
+          set_charge_on 80 70 gentle power_path
+          echo "1" > "$MON_FLAG"; echo "monitor" > "$PRESET_FILE"
+        else
+          "$0" preset monitor >/dev/null
+        fi
+        log_event "DOCK_ON" "Док-режим ($role)"
+        echo "DOCK=ON"
+        ;;
+      off)
+        role="${3:-$DOCK_ROLE}"
+        auto_u="${4:-$DOCK_AUTO_USB}"
+        [ "$auto_u" = "1" ] || auto_u=0
+        printf "DOCK_ENABLED=0\nDOCK_ROLE=%s\nDOCK_AUTO_USB=%s\n" "$role" "$auto_u" > "$DOCK_CONF"
+        "$0" preset travel >/dev/null
+        log_event "DOCK_OFF" "Выход из Док-режима"
+        echo "DOCK=OFF"
+        ;;
+      config)
+        role="${3:-$DOCK_ROLE}"
+        auto_u="${4:-$DOCK_AUTO_USB}"
+        [ "$auto_u" = "1" ] || auto_u=0
+        printf "DOCK_ENABLED=%s\nDOCK_ROLE=%s\nDOCK_AUTO_USB=%s\n" "$DOCK_ENABLED" "$role" "$auto_u" > "$DOCK_CONF"
+        echo "DOCK_CONF=SAVED"
+        ;;
+      *)
+        printf '{"dock_on":%s,"dock_role":"%s","dock_auto_usb":%s}\n' "$DOCK_ENABLED" "$(json_escape "$DOCK_ROLE")" "$DOCK_AUTO_USB"
+        ;;
+    esac
+    ;;
+  eval-context)
+    usb_c=$(cat /sys/class/power_supply/charger/online 2>/dev/null | tr -d ' \r\n'); is_int "$usb_c" || usb_c=0
+    cap_c=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null | tr -d ' \r\n'); is_int "$cap_c" || cap_c=50
+    temp_c=$(cat /sys/class/power_supply/battery/temp 2>/dev/null | tr -d ' \r\n'); is_int "$temp_c" || temp_c=300
+    ap_c=$(( $(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null || echo 35000) / 100 ))
+    bl_c=$(cat /sys/class/leds/lcd-backlight/brightness 2>/dev/null | tr -d ' \r\n'); is_int "$bl_c" || bl_c=1
+    scr_on=0; [ "$bl_c" -gt 0 ] && scr_on=1
+    hh_m=$(date '+%H %M' 2>/dev/null || echo "12 0")
+    min_day=$(( ${hh_m% *} * 60 + ${hh_m#* } ))
+    fg_c=$(dumpsys activity activities 2>/dev/null | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* u0 \([^/]*\)\/.*/\1/p' | head -n 1)
+    w_line=$(cmd wifi status 2>/dev/null | grep -m1 "WifiInfo: SSID:")
+    w_ssid=$(echo "$w_line" | sed -n 's/.*SSID: "\([^"]*\)".*/\1/p')
+    w_conn=0; [ -n "$w_ssid" ] && [ "$w_ssid" != "<unknown ssid>" ] && w_conn=1
+    bt_conn=0; dumpsys bluetooth_manager 2>/dev/null | grep -qE "ConnectionState: CONNECTED|state=CONNECTED" && bt_conn=1
+    ext_d=0; dumpsys display 2>/dev/null | grep -qE "type=EXTERNAL|type=WIFI" && ext_d=1
+    printf '{"usb_online":%s,"cap":%s,"temp_d":%s,"ap_temp_d":%s,"screen_on":%s,"minute_of_day":%s,"fg_pkg":"%s","wifi_ssid":"%s","wifi_connected":%s,"bt_connected":%s,"ext_disp":%s}\n' \
+      "$usb_c" "$cap_c" "$temp_c" "$ap_c" "$scr_on" "$min_day" "$(json_escape "$fg_c")" "$(json_escape "$w_ssid")" "$w_conn" "$bt_conn" "$ext_d"
+    ;;
   events)
     if [ -f "$EVENTS_LOG" ]; then
       ev_json=$(tail -n 20 "$EVENTS_LOG" | awk -F'|' '
@@ -952,6 +1151,10 @@ case "$1" in
     [ -s "$BASELINE_FILE" ] && baseline_ok=1
     dev_model=$(getprop ro.product.model 2>/dev/null)
     fw_id=$(getprop ro.build.display.id 2>/dev/null)
+    DOCK_ENABLED=0; DOCK_ROLE="monitor"; DOCK_AUTO_USB=0
+    [ -f "$DOCK_CONF" ] && . "$DOCK_CONF"
+    ACTIVE_PRIO=50; ACTIVE_SOURCE="user"
+    [ -f "$ACTIVE_STATE_FILE" ] && . "$ACTIVE_STATE_FILE"
 
     zram_kb=$(awk '/zram0/{print $3}' /proc/swaps 2>/dev/null)
     is_int "$zram_kb" || zram_kb=0
@@ -966,13 +1169,15 @@ case "$1" in
     gms_ver=$(head -n 1 "$GMS_CACHE" 2>/dev/null | tr -d '\r\n')
 
     if [ "$1" = "json-fast" ]; then
-      printf '{"root":true,"telemetry_valid":%s,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"perf_mode":"%s","auto_wifi_sleep":%s,"auto_app_profiles":%s,"auto_reader_gray":%s,"auto_therm_guard":%s,"auto_tag":"%s","daemon_alive":%s,"hb_age_sec":%s,"verify_ok":%s,"verify_err":"%s","compat_level":"%s","conflicts":"%s","baseline_ok":%s,"device_model":"%s","firmware_id":"%s","preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","wifi_gw":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
+      printf '{"root":true,"telemetry_valid":%s,"cap":%s,"vbat_uv":%s,"ibat_ua":%s,"vbus_mv":%s,"temp_d":%s,"ap_temp_d":%s,"abcct_limit":%s,"abcct_min":%s,"charge_speed":"%s","hold_mode":"%s","master_ma":%s,"input_ma":%s,"usb_drops":%s,"usb_last_drop":"%s","wifi_ll":%s,"hold_active":%s,"hw_cmd":"%s","usb_online":%s,"pd_type":"%s","limit_enabled":%s,"stop_pct":%s,"resume_pct":%s,"max_temp":%s,"bypass_force":%s,"gpu_boost":%s,"perf_mode":"%s","auto_wifi_sleep":%s,"auto_app_profiles":%s,"auto_reader_gray":%s,"auto_therm_guard":%s,"auto_tag":"%s","daemon_alive":%s,"hb_age_sec":%s,"verify_ok":%s,"verify_err":"%s","compat_level":"%s","conflicts":"%s","baseline_ok":%s,"dock_on":%s,"dock_role":"%s","dock_auto_usb":%s,"active_prio":%s,"active_source":"%s","device_model":"%s","firmware_id":"%s","preset":"%s","wifi_adb_port":"%s","wifi_ip":"%s","wifi_gw":"%s","zram_mb":%s,"ram_avail_mb":%s,"duraspeed_on":"%s","gms_ver":"%s"}\n' \
         "$telem_ok" "$cap" "$vbat" "$ibat" "$vbus" "$temp" "$ap_temp_d" "$abcct_lim" "$abcct_min" \
         "$(json_escape "${CHARGE_SPEED:-fast}")" "$(json_escape "${HOLD_MODE:-power_path}")" "$master_ma" "$input_ma" "$usb_drops" "$(json_escape "$usb_last_drop")" \
         "$wifi_ll" "$hold_on" "$(json_escape "${cmd:-0 0}")" "$usb_on" "$(json_escape "${pd_type:-USB}")" \
         "${ENABLED:-0}" "${STOP_PCT:-80}" "${RESUME_PCT:-70}" "${MAX_TEMP:-450}" "${BYPASS_FORCE:-0}" "$gpu_b" "$(json_escape "$perf_mode")" \
         "${AUTO_WIFI_SLEEP:-1}" "${AUTO_APP_PROFILES:-1}" "${AUTO_APP_READER_GRAY:-0}" "${AUTO_THERM_GUARD:-1}" "$(json_escape "${auto_tag:-}")" \
-        "$alive" "$hb_age" "$verify_ok" "$(json_escape "$verify_err")" "$(json_escape "$compat_lvl")" "$(json_escape "$conflicts")" "$baseline_ok" "$(json_escape "$dev_model")" "$(json_escape "$fw_id")" \
+        "$alive" "$hb_age" "$verify_ok" "$(json_escape "$verify_err")" "$(json_escape "$compat_lvl")" "$(json_escape "$conflicts")" "$baseline_ok" \
+        "${DOCK_ENABLED:-0}" "$(json_escape "${DOCK_ROLE:-monitor}")" "${DOCK_AUTO_USB:-0}" "${ACTIVE_PRIO:-50}" "$(json_escape "${ACTIVE_SOURCE:-user}")" \
+        "$(json_escape "$dev_model")" "$(json_escape "$fw_id")" \
         "$(json_escape "${preset:-}")" "$(json_escape "${adb_port:-}")" "$(json_escape "${wifi_ip:-}")" "$(json_escape "${wifi_gw:-}")" \
         "$zram_mb" "$ram_avail_mb" "$(json_escape "${dura:-0}")" "$(json_escape "${gms_ver:-GMS}")"
     else

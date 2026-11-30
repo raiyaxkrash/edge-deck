@@ -159,15 +159,20 @@ while true; do
   echo "1" > "$TELEM_OK_FILE"
   SENSOR_FAIL_LOGGED=0
 
-  # Track USB-C cable / adapter micro-disconnects (1 -> 0 transitions)
+  # Track USB-C cable / adapter micro-disconnects (1 -> 0 transitions) + Dock Auto-USB
+  DOCK_CONF="$TOOL_DIR/dock.conf"
+  DOCK_ENABLED=0; DOCK_ROLE="monitor"; DOCK_AUTO_USB=0
+  [ -f "$DOCK_CONF" ] && . "$DOCK_CONF"
   if [ "$PREV_USB" = "1" ] && [ "$usb_on" = "0" ]; then
     drops=$(cat "$USB_DROPS_FILE" 2>/dev/null)
     is_int "$drops" || drops=0
     echo $((drops + 1)) > "$USB_DROPS_FILE"
     date '+%H:%M' > "$USB_LAST_DROP_FILE"
     log_event "USB_DROP" "Отключение кабеля USB-C (#$((drops + 1)))"
+    [ "$DOCK_AUTO_USB" = "1" ] && [ "$DOCK_ENABLED" = "1" ] && "$TOOL_DIR/digma-ctrl" dock off >/dev/null 2>&1
   elif [ "$PREV_USB" = "0" ] && [ "$usb_on" = "1" ]; then
     log_event "USB_PLUG" "Подключён кабель USB-C (${cap}%)"
+    [ "$DOCK_AUTO_USB" = "1" ] && "$TOOL_DIR/digma-ctrl" dock on "$DOCK_ROLE" 1 >/dev/null 2>&1
   fi
   PREV_USB="$usb_on"
   cool_temp=$((MAX_TEMP - 30))
@@ -394,6 +399,116 @@ while true; do
 
   printf "SCREEN_OFF_SINCE=%s\nWIFI_SLEEP_PAUSED=%s\nAPP_ACTIVE=%s\nTHERM_STEP=%s\nAPP_SAVED_WIFILL=%s\nAPP_SAVED_PERF=%s\nAPP_SAVED_GRAY=%s\n" \
     "$SCREEN_OFF_SINCE" "$WIFI_SLEEP_PAUSED" "$APP_ACTIVE" "$THERM_STEP" "$APP_SAVED_WIFILL" "$APP_SAVED_PERF" "$APP_SAVED_GRAY" > "$AUTO_STATE"
+
+  # === SMART COCKPIT RULE EVALUATOR (TRIGGER -> CONDITIONS -> ACTIONS) ===
+  RULES_TSV="$TOOL_DIR/rules_eval.tsv"
+  PROFILES_TSV="$TOOL_DIR/profiles_eval.tsv"
+  FIRED_FILE="$TOOL_DIR/rules_fired.state"
+  if [ -s "$RULES_TSV" ]; then
+    need_wifi=0; need_bt=0; need_disp=0; need_app=0
+    grep -q "	WIFI_SSID	" "$RULES_TSV" 2>/dev/null && need_wifi=1
+    grep -q "	BLUETOOTH	" "$RULES_TSV" 2>/dev/null && need_bt=1
+    grep -q "	EXTERNAL_DISPLAY	" "$RULES_TSV" 2>/dev/null && need_disp=1
+    grep -q "	APP_LAUNCH	" "$RULES_TSV" 2>/dev/null && need_app=1
+
+    ev_fg="${fg_pkg:-}"
+    [ -z "$ev_fg" ] && [ "$need_app" = "1" ] && [ "$bl" -gt 0 ] 2>/dev/null && \
+      ev_fg=$(dumpsys activity activities 2>/dev/null | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* u0 \([^/]*\)\/.*/\1/p' | head -n 1)
+    ev_ssid=""; ev_wconn=0
+    if [ "$need_wifi" = "1" ]; then
+      ev_ssid=$(cmd wifi status 2>/dev/null | grep -m1 "WifiInfo: SSID:" | sed -n 's/.*SSID: "\([^"]*\)".*/\1/p')
+      [ -n "$ev_ssid" ] && [ "$ev_ssid" != "<unknown ssid>" ] && ev_wconn=1
+    fi
+    ev_bt=0
+    [ "$need_bt" = "1" ] && dumpsys bluetooth_manager 2>/dev/null | grep -qE "ConnectionState: CONNECTED|state=CONNECTED" && ev_bt=1
+    ev_disp=0
+    [ "$need_disp" = "1" ] && dumpsys display 2>/dev/null | grep -qE "type=EXTERNAL|type=WIFI" && ev_disp=1
+
+    hh_m=$(date '+%H %M' 2>/dev/null || echo "12 0")
+    ev_min=$(( ${hh_m% *} * 60 + ${hh_m#* } ))
+    prev_fired=$(cat "$FIRED_FILE" 2>/dev/null)
+    next_fired=""
+
+    while IFS='	' read -r rid rprio rtype rparam cusb cbmin cbmax ctemp cscr ctime aprof aperf awll adsp alim apkg anotify; do
+      [ -z "$rid" ] && continue
+      # Trigger check
+      trig_ok=0
+      case "$rtype" in
+        POWER) [ "$rparam" = "unplug" ] && [ "$usb_on" = "0" ] && trig_ok=1; [ "$rparam" != "unplug" ] && [ "$usb_on" = "1" ] && trig_ok=1 ;;
+        APP_LAUNCH) [ -n "$rparam" ] && [ "$rparam" = "$ev_fg" ] && trig_ok=1 ;;
+        WIFI_SSID)
+          if [ "$rparam" = "disconnected" ]; then [ "$ev_wconn" = "0" ] && trig_ok=1
+          elif [ "$rparam" = "connected" ] || [ -z "$rparam" ]; then [ "$ev_wconn" = "1" ] && trig_ok=1
+          elif [ "$ev_wconn" = "1" ] && [ "$rparam" = "$ev_ssid" ]; then trig_ok=1; fi ;;
+        BATTERY_PCT)
+          val_cmp=$(echo "$rparam" | tr -cd '0-9')
+          case "$rparam" in
+            \<=*) [ -n "$val_cmp" ] && [ "$cap" -le "$val_cmp" ] && trig_ok=1 ;;
+            \>=*) [ -n "$val_cmp" ] && [ "$cap" -ge "$val_cmp" ] && trig_ok=1 ;;
+          esac ;;
+        TEMP)
+          val_cmp=$(echo "$rparam" | tr -cd '0-9')
+          t_src="$temp"; case "$rparam" in ap*) t_src=$((ap_mc / 100)) ;; esac
+          case "$rparam" in
+            *\>=*) [ -n "$val_cmp" ] && [ "$t_src" -ge "$val_cmp" ] && trig_ok=1 ;;
+            *\<=*) [ -n "$val_cmp" ] && [ "$t_src" -le "$val_cmp" ] && trig_ok=1 ;;
+          esac ;;
+        TIME_OF_DAY)
+          ts_hm="${rparam%-*}"; te_hm="${rparam#*-}"
+          ts_m=$(( ${ts_hm%:*} * 60 + ${ts_hm#*:} )) 2>/dev/null
+          te_m=$(( ${te_hm%:*} * 60 + ${te_hm#*:} )) 2>/dev/null
+          if is_int "$ts_m" && is_int "$te_m"; then
+            if [ "$ts_m" -le "$te_m" ]; then [ "$ev_min" -ge "$ts_m" ] && [ "$ev_min" -le "$te_m" ] && trig_ok=1
+            else { [ "$ev_min" -ge "$ts_m" ] || [ "$ev_min" -le "$te_m" ]; } && trig_ok=1; fi
+          fi ;;
+        BLUETOOTH) [ "$rparam" = "disconnected" ] && [ "$ev_bt" = "0" ] && trig_ok=1; [ "$rparam" != "disconnected" ] && [ "$ev_bt" = "1" ] && trig_ok=1 ;;
+        EXTERNAL_DISPLAY) [ "$rparam" = "disconnected" ] && [ "$ev_disp" = "0" ] && trig_ok=1; [ "$rparam" != "disconnected" ] && [ "$ev_disp" = "1" ] && trig_ok=1 ;;
+      esac
+      [ "$trig_ok" != "1" ] && continue
+
+      # Conditions check
+      [ "$cusb" = "plugged" ] && [ "$usb_on" != "1" ] && continue
+      [ "$cusb" = "unplugged" ] && [ "$usb_on" = "1" ] && continue
+      is_int "$cbmin" && [ "$cap" -lt "$cbmin" ] && continue
+      is_int "$cbmax" && [ "$cap" -gt "$cbmax" ] && continue
+      is_int "$ctemp" && [ "$temp" -gt "$ctemp" ] && continue
+      [ "$cscr" = "on" ] && [ "$bl" -eq 0 ] 2>/dev/null && continue
+      [ "$cscr" = "off" ] && [ "$bl" -gt 0 ] 2>/dev/null && continue
+
+      next_fired="${next_fired:+${next_fired},}${rid}"
+      case ",$prev_fired," in
+        *,"$rid",*) continue ;; # Already fired on current condition edge
+      esac
+
+      # Execute winning rule actions on entry transition
+      if [ -n "$aprof" ]; then
+        p_row=""
+        [ -s "$PROFILES_TSV" ] && p_row=$(awk -F'\t' -v id="$aprof" '$1==id{print; exit}' "$PROFILES_TSV" 2>/dev/null)
+        if [ -n "$p_row" ]; then
+          IFS='	' read -r pid ppref pwll pstay ptout pautob pbright pnight pntemp pgray pdpi plim pspd phold pbyp paud <<EOF
+$p_row
+EOF
+          "$TOOL_DIR/digma-ctrl" apply-profile "$pid" "auto" "$rprio" "$ppref" "$pwll" "$pstay" "$ptout" "$pautob" "$pbright" "$pnight" "$pntemp" "$pgray" "$pdpi" "$plim" "$pspd" "$phold" "$pbyp" >/dev/null 2>&1
+          [ -n "$paud" ] && am start-foreground-service -n com.digma.edgedeck/.AudioDspService -a "$([ "$paud" = "off" ] && echo com.digma.edgedeck.STOP_DSP || echo com.digma.edgedeck.SET_DSP)" --es profile "$paud" >/dev/null 2>&1
+        else
+          "$TOOL_DIR/digma-ctrl" preset "$aprof" >/dev/null 2>&1
+        fi
+      fi
+      [ -n "$aperf" ] && [ "$THERM_STEP" != "1" ] && "$TOOL_DIR/digma-ctrl" perf "$aperf" >/dev/null 2>&1
+      [ -n "$awll" ] && "$TOOL_DIR/digma-ctrl" wifi-ll "$awll" >/dev/null 2>&1
+      [ -n "$adsp" ] && am start-foreground-service -n com.digma.edgedeck/.AudioDspService -a "$([ "$adsp" = "off" ] && echo com.digma.edgedeck.STOP_DSP || echo com.digma.edgedeck.SET_DSP)" --es profile "$adsp" >/dev/null 2>&1
+      if is_int "$alim" && [ "$alim" -ge 70 ] && [ "$alim" -le 100 ]; then
+        [ "$alim" -eq 100 ] && "$TOOL_DIR/digma-ctrl" charge off >/dev/null 2>&1 || "$TOOL_DIR/digma-ctrl" charge on "$alim" $((alim - 10)) >/dev/null 2>&1
+      fi
+      [ -n "$apkg" ] && monkey -p "$apkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      if [ -n "$anotify" ]; then
+        am broadcast -n com.digma.edgedeck/.EdgeNotifyReceiver -a com.digma.edgedeck.AUTO_NOTIFY --es title "Edge Deck · $rid" --es msg "$anotify" >/dev/null 2>&1
+      fi
+      log_event "AUTO_RULE" "Правило $rid ($rtype)"
+      break # Highest priority winner wins this cycle
+    done < "$RULES_TSV"
+    echo "$next_fired" > "$FIRED_FILE"
+  fi
 
   # === FLIGHT RECORDER (Adaptive Telemetry Ring Logger) ===
   LOOP_TICK=$((LOOP_TICK + 1))
