@@ -1332,10 +1332,12 @@
             <button id="streamSubDiag" class="active" type="button">Stream Lab</button>
             <button id="streamSubOverlay" type="button">Performance Overlay</button>
             <button id="streamSubBench" type="button">Benchmark Lab (A/B)</button>
+            <button id="streamSubLink" type="button">EDGE LINK (ПК)</button>
           </div>
           <div class="mono" style="display:flex;gap:8px;align-items:center;font-size:10.5px;">
             <span id="streamScoreChip" class="lbl-quiet">Score: N/A</span>
             <span id="overlayStatusChip" class="lbl-quiet">HUD: OFF</span>
+            <span id="linkStatusChip" class="lbl-quiet">LINK: OFF</span>
           </div>
         </div>
 
@@ -1505,6 +1507,46 @@
               <div id="benchCompareRows" style="display:flex;flex-direction:column;gap:4px;">
                 <div class="well mono" style="padding:8px 10px;font-size:10.5px;color:var(--ink-2);">Запустите 2 прогона (например Stock и Edge Deck) для расчёта A/B-дельт.</div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 4: EDGE LINK (Local API & Windows Companion) -->
+        <div id="streamViewLink" style="display:none;flex-direction:column;gap:11px;">
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:13.5px;font-weight:700;">EDGE LINK — локальный API сервера (:8765)</div>
+                  <div class="lbl-quiet">Доступ только с pairing-токеном и строгим allowlist (без произвольного su)</div>
+                </div>
+                <button id="tglEdgeLink" class="ctrl-chip ok" type="button"><span class="chip-dot"></span><span id="lblEdgeLinkState">EDGE LINK ВЫКЛ</span></button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div class="well mini-stat"><span class="lbl-quiet">HTTP Endpoint</span><span id="lnkEndpointVal" class="mini-stat-v mono">--</span></div>
+                <div class="well mini-stat"><span class="lbl-quiet">UDP Discovery</span><span id="lnkDiscVal" class="mini-stat-v mono">:8766 (EDGE_DISCOVER_V1)</span></div>
+              </div>
+              <div class="well" style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;flex-direction:column;gap:2px;">
+                  <span class="lbl-quiet">Pairing Token (X-Edge-Token)</span>
+                  <span id="lnkTokenVal" class="mono" style="font-size:11px;word-break:break-all;">••••••••••••••••</span>
+                </div>
+                <div class="pill-row">
+                  <button id="btnLinkShowTok" class="ctrl-chip" type="button" style="min-height:26px;font-size:10px;">Показать</button>
+                  <button id="btnLinkRotate" class="ctrl-chip warm" type="button" style="min-height:26px;font-size:10px;">Новый токен</button>
+                </div>
+              </div>
+              <span id="lnkStatsLine" class="mono lbl-quiet" style="font-size:10.5px;">Запросов: 0 · Ошибок 401: 0</span>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:13.5px;font-weight:700;">Windows Companion и разрешённые маршруты</div>
+              <div class="well mono" style="padding:8px 10px;font-size:10px;color:var(--ink-2);line-height:1.5;">
+                GET /api/v1/health (публичный ping/discovery)<br>
+                GET /api/v1/status · /load · /recorder · /profiles · /diagnostics<br>
+                POST /api/v1/profile · /dock · /stream-probe · /launch (artemis|youtube)
+              </div>
+              <div class="lbl-quiet" style="font-size:11px;">На ПК запустите <code>windows-companion\Start_Edge_Link_Companion.bat</code> или CLI <code>edge-link.ps1 -Action discover</code>, вставьте IP и Pairing Token.</div>
             </div>
           </div>
         </div>
@@ -3052,6 +3094,7 @@
     window.EdgeBridge.runStreamProbe(($('inpStreamHost').value || '').trim(), false, 'auto', '__onStreamProbe');
     window.EdgeBridge.getOverlayConfig('__onOverlayCfg');
     window.EdgeBridge.getBenchmarkRuns('__onBenchRuns');
+    if (window.EdgeBridge.getEdgeLinkState) window.EdgeBridge.getEdgeLinkState('__onEdgeLink');
   }
 
   window.__onStreamProbe = (jsonStr) => {
@@ -3240,18 +3283,56 @@
   }
 
   $('streamSubDiag').onclick = () => {
-    $('streamSubDiag').classList.add('active'); $('streamSubOverlay').classList.remove('active'); $('streamSubBench').classList.remove('active');
-    $('streamViewDiag').style.display = 'flex'; $('streamViewOverlay').style.display = 'none'; $('streamViewBench').style.display = 'none';
+    $('streamSubDiag').classList.add('active'); $('streamSubOverlay').classList.remove('active'); $('streamSubBench').classList.remove('active'); $('streamSubLink').classList.remove('active');
+    $('streamViewDiag').style.display = 'flex'; $('streamViewOverlay').style.display = 'none'; $('streamViewBench').style.display = 'none'; $('streamViewLink').style.display = 'none';
   };
   $('streamSubOverlay').onclick = () => {
-    $('streamSubOverlay').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubBench').classList.remove('active');
-    $('streamViewOverlay').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewBench').style.display = 'none';
+    $('streamSubOverlay').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubBench').classList.remove('active'); $('streamSubLink').classList.remove('active');
+    $('streamViewOverlay').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewBench').style.display = 'none'; $('streamViewLink').style.display = 'none';
     if (hasNative) window.EdgeBridge.getOverlayConfig('__onOverlayCfg');
   };
   $('streamSubBench').onclick = () => {
-    $('streamSubBench').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubOverlay').classList.remove('active');
-    $('streamViewBench').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewOverlay').style.display = 'none';
+    $('streamSubBench').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubOverlay').classList.remove('active'); $('streamSubLink').classList.remove('active');
+    $('streamViewBench').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewOverlay').style.display = 'none'; $('streamViewLink').style.display = 'none';
     if (hasNative) window.EdgeBridge.getBenchmarkRuns('__onBenchRuns');
+  };
+  $('streamSubLink').onclick = () => {
+    $('streamSubLink').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubOverlay').classList.remove('active'); $('streamSubBench').classList.remove('active');
+    $('streamViewLink').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewOverlay').style.display = 'none'; $('streamViewBench').style.display = 'none';
+    if (hasNative && window.EdgeBridge.getEdgeLinkState) window.EdgeBridge.getEdgeLinkState('__onEdgeLink');
+  };
+
+  let linkTokenRaw = '';
+  let linkTokenVisible = false;
+  window.__onEdgeLink = (jsonStr) => {
+    try {
+      const s = JSON.parse(jsonStr);
+      const run = !!s.running;
+      $('linkStatusChip').textContent = 'LINK: ' + (run ? 'ON' : 'OFF');
+      $('lblEdgeLinkState').textContent = run ? 'EDGE LINK ВКЛ' : 'EDGE LINK ВЫКЛ';
+      $('tglEdgeLink').classList.toggle('on', run);
+      $('lnkEndpointVal').textContent = s.ip ? (`http://${s.ip}:${s.port}`) : (`:${s.port}`);
+      linkTokenRaw = String(s.token || '');
+      $('lnkTokenVal').textContent = linkTokenVisible ? linkTokenRaw : (linkTokenRaw ? (linkTokenRaw.slice(0, 6) + '••••••••••••••••••••') : '--');
+      $('lnkStatsLine').textContent = `Запросов: ${s.requests || 0} · Ошибок 401: ${s.authFailures || 0}`;
+    } catch (e) {}
+  };
+  $('tglEdgeLink').onclick = () => {
+    if (!hasNative || !window.EdgeBridge.setEdgeLinkEnabled) return;
+    const next = !$('tglEdgeLink').classList.contains('on');
+    window.EdgeBridge.setEdgeLinkEnabled(next, '__onEdgeLink');
+  };
+  $('btnLinkShowTok').onclick = () => {
+    linkTokenVisible = !linkTokenVisible;
+    $('btnLinkShowTok').textContent = linkTokenVisible ? 'Скрыть' : 'Показать';
+    $('lnkTokenVal').textContent = linkTokenVisible ? linkTokenRaw : (linkTokenRaw ? (linkTokenRaw.slice(0, 6) + '••••••••••••••••••••') : '--');
+  };
+  $('btnLinkRotate').onclick = () => {
+    if (hasNative && window.EdgeBridge.rotateEdgeLinkToken) {
+      linkTokenVisible = true;
+      $('btnLinkShowTok').textContent = 'Скрыть';
+      window.EdgeBridge.rotateEdgeLinkToken('__onEdgeLink');
+    }
   };
   $('btnStreamProbe').onclick = () => {
     if (!hasNative) return;
