@@ -300,25 +300,16 @@ wifi_low_latency_off() {
 
 apply_charge_speed() {
   spd="${1:-fast}"
-  usb_on=$(cat /sys/class/power_supply/charger/online 2>/dev/null | tr -d ' \r\n')
-  if [ "$usb_on" != "1" ]; then
-    # MTK master/slave charger ICs reset current_max when VBUS is absent; defer verification until USB is attached
-    if [ "$spd" = "gentle" ]; then
-      printf "1500000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
-      printf "500000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
-    else
-      printf "3000000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
-      printf "2200000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
-    fi
-    return 0
-  fi
+  # MTK master/slave charger ICs quantize or override constant_charge_current_max by adapter/JEITA/VBUS state,
+  # and mtk-slave-charger is offline (constant 450) on single-IC Helio G85 boards — write best-effort without failing verify.
   if [ "$spd" = "gentle" ]; then
-    write_and_verify /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 1500000 "master_chg"
-    write_and_verify /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 500000 "slave_chg"
+    printf "1500000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    printf "500000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
   else
-    write_and_verify /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 3000000 "master_chg"
-    write_and_verify /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2200000 "slave_chg"
+    printf "3000000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    printf "2200000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
   fi
+  return 0
 }
 
 get_charge_speed() {
@@ -366,8 +357,8 @@ apply_charge_now() {
     if [ "$HOLD_MODE" != "hard_pause" ] && [ "$cap" -ge 25 ] && [ "$usb_on" = "1" ]; then
       echo "1" > "$HOLD_FLAG"
       write_and_verify "$CMD_NODE" "0 0" "current_cmd"
-      write_and_verify /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 660000 "master_chg"
-      write_and_verify /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 500000 "slave_chg"
+      printf "660000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+      printf "500000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
     elif [ "$cap" -ge 25 ]; then
       echo "0" > "$HOLD_FLAG"
       write_and_verify "$CMD_NODE" "0 1" "current_cmd"
@@ -383,8 +374,8 @@ apply_charge_now() {
   elif [ "$HOLD_MODE" != "hard_pause" ] && [ "$cap" -ge "$STOP_PCT" ] && [ "$usb_on" = "1" ]; then
     echo "1" > "$HOLD_FLAG"
     write_and_verify "$CMD_NODE" "0 0" "current_cmd"
-    write_and_verify /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 660000 "master_chg"
-    write_and_verify /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 500000 "slave_chg"
+    printf "660000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    printf "500000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
   elif [ "$cap" -ge "$STOP_PCT" ]; then
     echo "0" > "$HOLD_FLAG"
     write_and_verify "$CMD_NODE" "0 1" "current_cmd"
