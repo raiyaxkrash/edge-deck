@@ -696,6 +696,64 @@
                   </div>
                 </button>
               </div>
+
+              <!-- Dock Mode & Smart Profile Engine Strip -->
+              <div class="card" style="padding:10px 13px;display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="pill-row">
+                    <button id="tglDockMode" class="ctrl-chip ok" type="button"><span class="chip-dot"></span><span>Док-режим</span></button>
+                    <div id="dockRoleBar" class="seg-mini mono" style="padding:2px;">
+                      <button class="active" data-dockrole="monitor" type="button" style="min-height:24px;padding:2px 7px;font-size:10px;">Монитор</button>
+                      <button data-dockrole="gaming" type="button" style="min-height:24px;padding:2px 7px;font-size:10px;">Стриминг</button>
+                      <button data-dockrole="dashboard" type="button" style="min-height:24px;padding:2px 7px;font-size:10px;">Панель</button>
+                    </div>
+                    <button id="tglDockAutoUsb" class="ctrl-chip" type="button" style="min-height:28px;font-size:10.5px;"><span class="chip-dot"></span>Авто по USB</button>
+                  </div>
+                  <div class="pill-row">
+                    <button id="btnToggleProfileMgr" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Профили M1–M6</button>
+                    <button id="btnToggleHist" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">История</button>
+                  </div>
+                </div>
+                <div id="customProfilesBar" class="pill-row" style="display:none;"></div>
+
+                <!-- Expandable Profile Engine Drawer -->
+                <div id="profileDrawer" class="well" style="display:none;padding:10px 12px;flex-direction:column;gap:8px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <select id="selEditProfile" class="rec-select"></select>
+                      <input id="inpProfName" class="rec-select" style="width:140px;font-family:var(--sans);" placeholder="Имя профиля" />
+                      <span class="lbl-quiet mono" style="font-size:10px;">Приоритет</span>
+                      <input id="inpProfPrio" class="rec-select" type="number" min="1" max="100" value="50" style="width:58px;" />
+                    </div>
+                    <div class="pill-row">
+                      <button id="btnProfPreview" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Предпросмотр</button>
+                      <button id="btnProfApply" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;border-color:var(--accent-rim);color:var(--accent);">Применить</button>
+                      <button id="btnProfSave" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Сохранить</button>
+                      <button id="btnProfClone" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Клон</button>
+                      <button id="btnProfDel" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Сброс/Удал.</button>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+                    <select id="edProfPerf" class="rec-select"><option value="eco">SoC: Эко</option><option value="stream">SoC: Стрим</option><option value="boost">SoC: Буст</option></select>
+                    <select id="edProfLimit" class="rec-select"><option value="70">Заряд: 70%</option><option value="75">Заряд: 75%</option><option value="80">Заряд: 80%</option><option value="85">Заряд: 85%</option><option value="90">Заряд: 90%</option><option value="100">Заряд: 100%</option></select>
+                    <select id="edProfHold" class="rec-select"><option value="power_path">Hold: Power-Path</option><option value="hard_pause">Hold: Пауза 0 1</option></select>
+                    <select id="edProfDsp" class="rec-select"><option value="off">DSP: Выкл</option><option value="voice">DSP: Речь</option><option value="game">DSP: Игры</option><option value="cinema">DSP: Кино</option><option value="custom">DSP: Свой</option></select>
+                    <select id="edProfSpeed" class="rec-select"><option value="gentle">Ток: 1.5 А</option><option value="fast">Ток: PD 20 Вт</option></select>
+                    <select id="edProfTimeout" class="rec-select"><option value="60000">Экран: 1 мин</option><option value="300000">Экран: 5 мин</option><option value="1800000">Экран: 30 мин</option></select>
+                    <select id="edProfWifiLl" class="rec-select"><option value="0">Wi-Fi: Сток</option><option value="1">Wi-Fi: Low-Lat</option></select>
+                    <select id="edProfBypass" class="rec-select"><option value="0">Bypass: По лимиту</option><option value="1">Bypass: От 25%</option></select>
+                  </div>
+                  <div id="profDiffBox" class="mono" style="font-size:10.5px;color:var(--ink-2);padding:4px 6px;border-radius:7px;background:var(--surface);"></div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="inpProfJson" class="rec-select" style="flex:1;" placeholder="JSON профиль (для импорта или скопированного экспорта)..." />
+                    <button id="btnProfExport" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Экспорт JSON</button>
+                    <button id="btnProfImport" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Импорт</button>
+                  </div>
+                </div>
+
+                <!-- Switch History Drawer -->
+                <div id="profHistBox" class="well" style="display:none;padding:8px 10px;flex-direction:column;gap:4px;max-height:140px;overflow-y:auto;"></div>
+              </div>
             </div>
 
             <!-- Precision Display & Quick Hardware Strip -->
@@ -1006,6 +1064,15 @@
 
       <!-- TAB 4: ACOUSTIC STUDIO & AUTOMATION -->
       <section id="pane-audio" class="pane">
+        <div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="seg-mini mono">
+            <button id="audioSubDsp" class="active" type="button">Звук DSP и авто</button>
+            <button id="audioSubRules" type="button">Правила (Trigger → Action)</button>
+          </div>
+          <span id="ruleStatusChip" class="mono" style="font-size:10.5px;color:var(--ink-2);">Правил активно: --</span>
+        </div>
+
+        <div id="audioMainView" style="display:flex;flex-direction:column;gap:12px;">
         <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:9px;padding:11px 14px;">
           <div>
             <div style="font-size:14.5px;font-weight:700;">Акустическая консоль (DSP)</div>
@@ -1072,6 +1139,57 @@
             <div class="well mono" style="padding:9px 11px;font-size:10.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:3px;">
               <div><strong style="color:var(--ink);">MBC:</strong> <span id="dspMbcVal">Байпас</span> · <strong style="color:var(--ink);">Лимитер:</strong> <span id="dspLimVal">Выкл</span></div>
               <div id="dspDesc" style="font-family:var(--sans);font-size:10.5px;line-height:1.3;">10-полосный Post-EQ калиброван под динамики Digma Pro Edge.</div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <!-- Sub-view 2: Automation Engine (TRIGGER -> CONDITIONS -> ACTIONS) -->
+        <div id="autoRulesView" style="display:none;flex-direction:column;gap:11px;">
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-size:13.5px;font-weight:700;">Активные правила</span>
+                <button id="btnRulesDryRun" class="btn-modern mono" type="button" style="min-height:28px;font-size:10.5px;">Тест (Dry-Run)</button>
+              </div>
+              <div id="ruleDryRunOut" class="well mono" style="padding:6px 9px;font-size:10.5px;color:var(--accent);">Нажмите «Тест» для оценки на текущем контексте планшета</div>
+              <div id="rulesList" style="display:flex;flex-direction:column;gap:6px;max-height:250px;overflow-y:auto;"></div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <span style="font-size:13.5px;font-weight:700;">Новое правило (Trigger → Conditions → Actions)</span>
+              <div style="display:grid;grid-template-columns:1.5fr 0.7fr;gap:6px;">
+                <input id="inpRuleName" class="rec-select" style="font-family:var(--sans);" placeholder="Название правила (например, Монитор на работе)" />
+                <input id="inpRulePrio" class="rec-select" type="number" min="1" max="100" value="65" title="Приоритет 1..100" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="selRuleTrig" class="rec-select">
+                  <option value="POWER">Триггер: Питание USB</option>
+                  <option value="APP_LAUNCH">Триггер: Приложение</option>
+                  <option value="WIFI_SSID">Триггер: Сеть Wi-Fi</option>
+                  <option value="TEMP">Триггер: Температура</option>
+                  <option value="BATTERY_PCT">Триггер: Заряд %</option>
+                  <option value="TIME_OF_DAY">Триггер: Время суток</option>
+                  <option value="BLUETOOTH">Триггер: Bluetooth</option>
+                  <option value="EXTERNAL_DISPLAY">Триггер: Внешний экран</option>
+                </select>
+                <input id="inpRuleTrigParam" class="rec-select" value="plug" placeholder="Параметр (plug / pkg / SSID / 23:00-07:00)" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+                <select id="selRuleCondUsb" class="rec-select"><option value="any">Условие USB: Любое</option><option value="plugged">Только от сети</option><option value="unplugged">От батареи</option></select>
+                <select id="selRuleCondScr" class="rec-select"><option value="any">Экран: Любой</option><option value="on">Экран ВКЛ</option><option value="off">Экран ВЫКЛ</option></select>
+                <input id="inpRuleMaxTemp" class="rec-select" type="number" min="350" max="450" value="440" title="Макс. темп. 1/10°C" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+                <select id="selRuleActProf" class="rec-select"><option value="">Профиль: —</option></select>
+                <select id="selRuleActPerf" class="rec-select"><option value="">SoC: —</option><option value="eco">Эко</option><option value="stream">Стрим</option><option value="boost">Буст</option></select>
+                <select id="selRuleActWll" class="rec-select"><option value="">Wi-Fi LL: —</option><option value="on">LL ВКЛ</option><option value="off">LL ВЫКЛ</option></select>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:6px;">
+                <select id="selRuleActDsp" class="rec-select"><option value="">DSP: —</option><option value="voice">Речь</option><option value="game">Игры</option><option value="cinema">Кино</option><option value="off">Выкл</option></select>
+                <input id="inpRuleNotify" class="rec-select" style="font-family:var(--sans);" placeholder="Уведомление при срабатывании (опц.)" />
+              </div>
+              <button id="btnAddRule" class="btn-modern mono" type="button" style="min-height:34px;justify-content:center;border-color:var(--accent-rim);color:var(--accent);">Добавить правило</button>
             </div>
           </div>
         </div>
@@ -1228,7 +1346,7 @@
         </button>
         <button class="dock-tab" data-tab="audio" type="button">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>Звук и авто</span>
+          <span>Авто и DSP</span>
           <span id="badgeAudio" class="dock-badge">DSP</span>
         </button>
         <button class="dock-tab" data-tab="recorder" type="button">
@@ -1695,6 +1813,14 @@
     const activeAutoCnt = [aWifiSlp, aAppProf, aReadGray, aThermG].filter(Boolean).length;
     $('autoStatusBadge').textContent = aTag ? ('АКТИВНО: ' + aTag) : (activeAutoCnt + ' / 4 ВКЛ');
     $('autoStatusBadge').style.color = aTag ? 'var(--amber)' : 'var(--accent)';
+
+    // Dock Mode sync
+    const dockOn = Number(data.dock_on ?? 0) === 1;
+    const dockRole = String(data.dock_role || 'monitor');
+    const dockAutoUsb = Number(data.dock_auto_usb ?? 0) === 1;
+    if ($('tglDockMode')) $('tglDockMode').classList.toggle('on', dockOn);
+    if ($('tglDockAutoUsb')) $('tglDockAutoUsb').classList.toggle('on', dockAutoUsb);
+    document.querySelectorAll('#dockRoleBar button').forEach((b) => b.classList.toggle('active', b.dataset.dockrole === dockRole));
 
     // Tab 4: Audio DSP
     const aProf = String(data.audio_profile || 'off');
@@ -2416,12 +2542,316 @@
   $('selSessA').onchange = renderSessionDiff;
   $('selSessB').onchange = renderSessionDiff;
 
+  // === PHASE 3: SMART COCKPIT (PROFILE ENGINE, DOCK MODE & AUTOMATION ENGINE) ===
+  let profilesCache = [];
+  let rulesCache = [];
+
+  function requestProfiles() {
+    if (hasNative) window.EdgeBridge.getProfiles('__onProfiles');
+  }
+  function requestRules() {
+    if (hasNative) window.EdgeBridge.getRules('__onRules');
+  }
+
+  window.__onProfiles = (jsonStr) => {
+    try {
+      profilesCache = JSON.parse(jsonStr);
+      renderProfilesUi();
+    } catch (e) {}
+  };
+
+  window.__onProfilePreview = (jsonStr) => {
+    try {
+      const r = JSON.parse(jsonStr);
+      const diffs = Array.isArray(r.diffs) ? r.diffs : [];
+      $('profDiffBox').textContent = 'Diff («' + r.id + '»): ' + diffs.join(' · ');
+    } catch (e) {}
+  };
+
+  window.__onProfileImport = (jsonStr) => {
+    try {
+      const r = JSON.parse(jsonStr);
+      if (r.ok && Array.isArray(r.profiles)) {
+        profilesCache = r.profiles;
+        renderProfilesUi();
+        $('feedbackMsg').textContent = 'Профили импортированы (' + profilesCache.length + ')';
+      } else {
+        $('feedbackMsg').textContent = 'Ошибка импорта JSON: ' + (r.error || 'format');
+      }
+    } catch (e) {}
+  };
+
+  window.__onProfileHistory = (jsonStr) => {
+    try {
+      const list = (JSON.parse(jsonStr).history || []).slice(0, 15);
+      if (!list.length) {
+        $('profHistBox').innerHTML = '<div class="mono" style="font-size:10.5px;color:var(--ink-2);">История переключений профилей пока пуста</div>';
+        return;
+      }
+      $('profHistBox').innerHTML = list.map((h) => {
+        const col = h.status === 'ROLLBACK' ? 'var(--danger)' : 'var(--ok)';
+        return `<div class="event-row mono" style="padding:3px 6px;"><span>${escapeHtml(h.time)}</span><span class="ev-tag" style="color:${col};">${escapeHtml(h.status)}</span><span>${escapeHtml(h.id)} (${escapeHtml(h.source)}) · ${escapeHtml(h.detail)}</span></div>`;
+      }).join('');
+    } catch (e) {}
+  };
+
+  window.__onRules = (jsonStr) => {
+    try {
+      rulesCache = JSON.parse(jsonStr);
+      renderRulesUi();
+    } catch (e) {}
+  };
+
+  window.__onRulesDryRun = (jsonStr) => {
+    try {
+      const r = JSON.parse(jsonStr);
+      $('ruleDryRunOut').textContent = r.summary || 'Нет совпадений';
+      $('ruleDryRunOut').style.color = r.matched > 0 ? 'var(--ok)' : 'var(--ink-2)';
+    } catch (e) {}
+  };
+
+  function fillProfileEditor(id) {
+    const p = profilesCache.find((x) => x.id === id) || profilesCache[0];
+    if (!p) return;
+    $('inpProfName').value = p.name || '';
+    $('inpProfPrio').value = p.priority || 50;
+    $('edProfPerf').value = p.perfMode || 'eco';
+    $('edProfLimit').value = String(p.chargeLimit ?? 80);
+    $('edProfHold').value = p.holdMode || 'power_path';
+    $('edProfDsp').value = p.audioProfile || 'off';
+    $('edProfSpeed').value = p.chargeSpeed || 'gentle';
+    $('edProfTimeout').value = String(p.timeoutMs ?? 60000);
+    $('edProfWifiLl').value = p.wifiLl ? '1' : '0';
+    $('edProfBypass').value = p.bypassForce ? '1' : '0';
+    $('btnProfDel').textContent = p.builtin ? 'Сброс M' : 'Удалить';
+  }
+
+  function renderProfilesUi() {
+    const curSel = $('selEditProfile').value;
+    $('selEditProfile').innerHTML = profilesCache.map((p) =>
+      `<option value="${escapeHtml(p.id)}">${escapeHtml(p.code)} · ${escapeHtml(p.name)} (P${p.priority})</option>`
+    ).join('');
+    if (curSel && profilesCache.some((p) => p.id === curSel)) $('selEditProfile').value = curSel;
+    fillProfileEditor($('selEditProfile').value);
+
+    const custom = profilesCache.filter((p) => !p.builtin);
+    const bar = $('customProfilesBar');
+    if (custom.length > 0) {
+      bar.style.display = 'flex';
+      const activePreset = lastData ? String(lastData.preset || '') : '';
+      bar.innerHTML = '<span class="lbl-quiet mono" style="font-size:10px;">Свои:</span>' + custom.map((p) =>
+        `<button class="ctrl-chip ${activePreset === p.id ? 'on' : ''}" data-custom-prof="${escapeHtml(p.id)}" type="button"><span class="chip-dot"></span>${escapeHtml(p.name)} (P${p.priority})</button>`
+      ).join('');
+      bar.querySelectorAll('[data-custom-prof]').forEach((b) => {
+        b.onclick = () => {
+          if (busy) return; setBusy(true);
+          $('feedbackMsg').textContent = 'Профиль «' + b.textContent.trim() + '»...';
+          if (hasNative) window.EdgeBridge.applyProfileById(b.dataset.customProf, '__onActionDone');
+        };
+      });
+    } else {
+      bar.style.display = 'none';
+    }
+
+    const rProfSel = $('selRuleActProf');
+    if (rProfSel) {
+      const prev = rProfSel.value;
+      rProfSel.innerHTML = '<option value="">Профиль: —</option>' + profilesCache.map((p) =>
+        `<option value="${escapeHtml(p.id)}">${escapeHtml(p.code)} · ${escapeHtml(p.name)}</option>`
+      ).join('');
+      if (prev) rProfSel.value = prev;
+    }
+  }
+
+  function readEditorProfile() {
+    const cur = profilesCache.find((x) => x.id === $('selEditProfile').value) || { id: 'custom', code: 'USR', builtin: false, autoBright: false, brightness: 165, nightLight: false, nightTemp: 2850, grayscale: false, dpi: 280, stayOn: false };
+    const p = Object.assign({}, cur);
+    p.name = ($('inpProfName').value || cur.name || 'Свой').trim();
+    p.priority = Number($('inpProfPrio').value || 50);
+    p.perfMode = $('edProfPerf').value;
+    p.chargeLimit = Number($('edProfLimit').value || 80);
+    p.holdMode = $('edProfHold').value;
+    p.audioProfile = $('edProfDsp').value;
+    p.chargeSpeed = $('edProfSpeed').value;
+    p.timeoutMs = Number($('edProfTimeout').value || 60000);
+    p.stayOn = p.timeoutMs >= 1800000;
+    p.wifiLl = $('edProfWifiLl').value === '1';
+    p.bypassForce = $('edProfBypass').value === '1';
+    return p;
+  }
+
+  function renderRulesUi() {
+    const activeCnt = rulesCache.filter((r) => r.enabled).length;
+    if ($('ruleStatusChip')) $('ruleStatusChip').textContent = 'Правил активно: ' + activeCnt + ' / ' + rulesCache.length;
+    if (!rulesCache.length) {
+      $('rulesList').innerHTML = '<div class="well mono" style="padding:8px;font-size:11px;color:var(--ink-2);">Правил нет</div>';
+      return;
+    }
+    $('rulesList').innerHTML = rulesCache.map((r) => {
+      const acts = [r.actProfile ? ('Профиль:' + r.actProfile) : '', r.actPerf ? ('SoC:' + r.actPerf) : '', r.actWifiLl ? ('WiFi-LL:' + r.actWifiLl) : '', r.actDsp ? ('DSP:' + r.actDsp) : ''].filter(Boolean).join(', ') || 'Уведомление';
+      return `<div class="well" style="padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="min-width:0;">` +
+          `<div style="font-size:12px;font-weight:700;"><span class="mono" style="color:var(--accent);font-size:10px;">P${r.priority}</span> ${escapeHtml(r.name)}</div>` +
+          `<div class="mono" style="font-size:10px;color:var(--ink-2);">${escapeHtml(r.triggerType)}(${escapeHtml(r.triggerParam)}) → ${escapeHtml(acts)}</div>` +
+        `</div>` +
+        `<div style="display:flex;gap:5px;flex-shrink:0;">` +
+          `<button class="ctrl-chip ${r.enabled ? 'on' : ''}" data-rule-tgl="${escapeHtml(r.id)}" type="button" style="min-height:26px;padding:2px 8px;font-size:10px;">${r.enabled ? 'ВКЛ' : 'ВЫКЛ'}</button>` +
+          `<button class="btn-modern mono" data-rule-del="${escapeHtml(r.id)}" type="button" style="min-height:26px;padding:2px 8px;font-size:10px;">×</button>` +
+        `</div>` +
+      `</div>`;
+    }).join('');
+
+    $('rulesList').querySelectorAll('[data-rule-tgl]').forEach((b) => b.onclick = () => {
+      const rule = rulesCache.find((x) => x.id === b.dataset.ruleTgl);
+      if (!rule || !hasNative) return;
+      rule.enabled = !rule.enabled;
+      window.EdgeBridge.saveRule(JSON.stringify(rule), '__onRules');
+    });
+    $('rulesList').querySelectorAll('[data-rule-del]').forEach((b) => b.onclick = () => {
+      if (hasNative) window.EdgeBridge.deleteRule(b.dataset.ruleDel, '__onRules');
+    });
+  }
+
+  $('btnToggleProfileMgr').onclick = () => {
+    const show = $('profileDrawer').style.display === 'none';
+    $('profileDrawer').style.display = show ? 'flex' : 'none';
+    if (show) requestProfiles();
+  };
+  $('btnToggleHist').onclick = () => {
+    const show = $('profHistBox').style.display === 'none';
+    $('profHistBox').style.display = show ? 'flex' : 'none';
+    if (show && hasNative) window.EdgeBridge.getProfileHistory('__onProfileHistory');
+  };
+  $('selEditProfile').onchange = () => {
+    fillProfileEditor($('selEditProfile').value);
+    $('profDiffBox').textContent = '';
+  };
+  $('btnProfPreview').onclick = () => {
+    if (hasNative) window.EdgeBridge.previewProfile($('selEditProfile').value, '__onProfilePreview');
+  };
+  $('btnProfApply').onclick = () => {
+    if (busy || !hasNative) return;
+    setBusy(true);
+    window.EdgeBridge.applyProfileById($('selEditProfile').value, '__onActionDone');
+  };
+  $('btnProfSave').onclick = () => {
+    if (!hasNative) return;
+    const p = readEditorProfile();
+    window.EdgeBridge.saveProfile(JSON.stringify(p), '__onProfiles');
+    $('feedbackMsg').textContent = 'Профиль «' + p.name + '» сохранён';
+  };
+  $('btnProfClone').onclick = () => {
+    if (!hasNative) return;
+    const srcId = $('selEditProfile').value;
+    const src = profilesCache.find((x) => x.id === srcId);
+    const newName = ((src ? src.name : srcId) + ' +').slice(0, 28);
+    window.EdgeBridge.cloneProfile(srcId, newName, '__onProfiles');
+    $('feedbackMsg').textContent = 'Профиль клонирован';
+  };
+  $('btnProfDel').onclick = () => {
+    if (!hasNative) return;
+    const id = $('selEditProfile').value;
+    const p = profilesCache.find((x) => x.id === id);
+    if (p && p.builtin) {
+      window.EdgeBridge.resetBuiltinProfile(id, '__onProfiles');
+      $('feedbackMsg').textContent = 'Сброшен стандартный профиль ' + p.code;
+    } else {
+      window.EdgeBridge.deleteProfile(id, '__onProfiles');
+      $('feedbackMsg').textContent = 'Профиль удалён';
+    }
+  };
+  $('btnProfExport').onclick = () => {
+    const p = profilesCache.find((x) => x.id === $('selEditProfile').value);
+    if (p) {
+      $('inpProfJson').value = JSON.stringify(p);
+      $('feedbackMsg').textContent = 'JSON профиля помещён в поле';
+    }
+  };
+  $('btnProfImport').onclick = () => {
+    const raw = ($('inpProfJson').value || '').trim();
+    if (!raw || !hasNative) return;
+    window.EdgeBridge.importProfiles(raw, '__onProfileImport');
+  };
+
+  $('tglDockMode').onclick = () => {
+    if (busy || !lastData || !hasNative) return;
+    setBusy(true);
+    const next = Number(lastData.dock_on ?? 0) !== 1;
+    const role = String(lastData.dock_role || 'monitor');
+    const autoU = Number(lastData.dock_auto_usb ?? 0) === 1;
+    $('feedbackMsg').textContent = next ? ('Включение Док-режима (' + role + ')...') : 'Выход из Док-режима...';
+    window.EdgeBridge.setDockMode(next, role, autoU, '__onActionDone');
+  };
+  document.querySelectorAll('#dockRoleBar button').forEach((b) => b.onclick = () => {
+    if (busy || !lastData || !hasNative) return;
+    setBusy(true);
+    const on = Number(lastData.dock_on ?? 0) === 1;
+    const autoU = Number(lastData.dock_auto_usb ?? 0) === 1;
+    window.EdgeBridge.setDockMode(on, b.dataset.dockrole, autoU, '__onActionDone');
+  });
+  $('tglDockAutoUsb').onclick = () => {
+    if (busy || !lastData || !hasNative) return;
+    setBusy(true);
+    const on = Number(lastData.dock_on ?? 0) === 1;
+    const role = String(lastData.dock_role || 'monitor');
+    const nextAuto = Number(lastData.dock_auto_usb ?? 0) !== 1;
+    window.EdgeBridge.setDockMode(on, role, nextAuto, '__onActionDone');
+  };
+
+  $('audioSubDsp').onclick = () => {
+    $('audioSubDsp').classList.add('active'); $('audioSubRules').classList.remove('active');
+    $('audioMainView').style.display = 'flex'; $('autoRulesView').style.display = 'none';
+  };
+  $('audioSubRules').onclick = () => {
+    $('audioSubRules').classList.add('active'); $('audioSubDsp').classList.remove('active');
+    $('autoRulesView').style.display = 'flex'; $('audioMainView').style.display = 'none';
+    requestProfiles();
+    requestRules();
+  };
+  $('btnRulesDryRun').onclick = () => {
+    if (hasNative) window.EdgeBridge.testRulesDryRun('__onRulesDryRun');
+  };
+  $('selRuleTrig').onchange = () => {
+    const hints = { POWER: 'plug', APP_LAUNCH: 'com.limelight.noir', WIFI_SSID: 'connected', TEMP: 'bat>=420', BATTERY_PCT: '<=25', TIME_OF_DAY: '23:00-07:00', BLUETOOTH: 'connected', EXTERNAL_DISPLAY: 'connected' };
+    $('inpRuleTrigParam').value = hints[$('selRuleTrig').value] || '';
+  };
+  $('btnAddRule').onclick = () => {
+    if (!hasNative) return;
+    const rule = {
+      id: 'rule_' + Date.now(),
+      name: ($('inpRuleName').value || ('Правило ' + $('selRuleTrig').value)).trim(),
+      enabled: true,
+      priority: Number($('inpRulePrio').value || 60),
+      triggerType: $('selRuleTrig').value,
+      triggerParam: ($('inpRuleTrigParam').value || '').trim(),
+      condUsb: $('selRuleCondUsb').value,
+      condBatMin: 0,
+      condBatMax: 100,
+      condMaxBatTemp: Number($('inpRuleMaxTemp').value || 440),
+      condScreen: $('selRuleCondScr').value,
+      condTime: '',
+      actProfile: $('selRuleActProf').value,
+      actPerf: $('selRuleActPerf').value,
+      actWifiLl: $('selRuleActWll').value,
+      actDsp: $('selRuleActDsp').value,
+      actChargeLimit: -1,
+      actLaunchPkg: '',
+      actNotify: ($('inpRuleNotify').value || '').trim()
+    };
+    window.EdgeBridge.saveRule(JSON.stringify(rule), '__onRules');
+    $('inpRuleName').value = '';
+    $('inpRuleNotify').value = '';
+    $('feedbackMsg').textContent = 'Правило «' + rule.name + '» добавлено';
+  };
+
   // Boot
   renderSparkline('cpuSparkSvg', cpuHist, 'var(--accent)');
   renderSparkline('gpuSparkSvg', gpuHist, 'var(--ok)');
   drawEqCurve('off');
   if (hasNative) {
     applyTheme(window.EdgeBridge.getSavedTheme());
+    requestProfiles();
+    requestRules();
     const initTab = window.EdgeBridge.consumeLaunchTab();
     if (initTab) switchTab(initTab);
   } else {
