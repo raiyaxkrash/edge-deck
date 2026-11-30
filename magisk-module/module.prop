@@ -1,0 +1,6 @@
+id=edge-deck
+name=Edge Deck Control Platform
+version=v4.1.0
+versionCode=13
+author=raiyaxkrash
+description=Modular root hardware control daemon, Power-Path charge hold & Helio G85/Mali-G52 HAL scripts for Edge Deck.
