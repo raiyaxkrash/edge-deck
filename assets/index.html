@@ -1324,6 +1324,191 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB 6: STREAM LAB, PERFORMANCE OVERLAY & BENCHMARK LAB -->
+      <section id="pane-stream" class="pane">
+        <div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="seg-mini mono">
+            <button id="streamSubDiag" class="active" type="button">Stream Lab</button>
+            <button id="streamSubOverlay" type="button">Performance Overlay</button>
+            <button id="streamSubBench" type="button">Benchmark Lab (A/B)</button>
+          </div>
+          <div class="mono" style="display:flex;gap:8px;align-items:center;font-size:10.5px;">
+            <span id="streamScoreChip" class="lbl-quiet">Score: N/A</span>
+            <span id="overlayStatusChip" class="lbl-quiet">HUD: OFF</span>
+          </div>
+        </div>
+
+        <!-- Sub-view 1: Stream Lab -->
+        <div id="streamViewDiag" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;">
+            <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+              <input id="inpStreamHost" type="text" placeholder="IP хоста (пусто = шлюз Wi-Fi)" style="width:210px;background:var(--well);color:var(--ink);border:1px solid var(--rim);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:11.5px;" />
+              <select id="selStreamMode" class="rec-select">
+                <option value="auto">Режим: авто (текущий)</option>
+                <option value="stock">Запись как Stock Wi-Fi</option>
+                <option value="ll">Запись как Low-Latency</option>
+              </select>
+              <button id="btnStreamProbe" class="ctrl-chip on" type="button"><span class="chip-dot"></span>Диагностика + сохранить</button>
+            </div>
+            <div class="pill-row">
+              <button id="btnStreamClear" class="ctrl-chip" type="button" style="min-height:28px;font-size:10.5px;">Очистить сессии</button>
+            </div>
+          </div>
+
+          <div class="kpi-4">
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Wi-Fi Канал и Линк</span>
+              <span id="stWifiMain" class="kpi-val mono">N/A</span>
+              <span id="stWifiSub" class="lbl-quiet mono">RSSI N/A · PHY N/A</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Задержка / Jitter</span>
+              <span id="stPingMain" class="kpi-val mono">N/A</span>
+              <span id="stPingSub" class="lbl-quiet mono">min/max N/A</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Потери / Повторы TX</span>
+              <span id="stLossMain" class="kpi-val mono">N/A</span>
+              <span id="stLossSub" class="lbl-quiet mono">Wi-Fi RF: N/A</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Стабильность (0–100)</span>
+              <span id="stScoreMain" class="kpi-val mono">N/A</span>
+              <span id="stScoreGrade" class="lbl-quiet">Нажмите «Диагностика»</span>
+            </div>
+          </div>
+
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:13.5px;font-weight:700;">Разбор оценки и проблем сети</span>
+                <span id="stTargetLbl" class="mono lbl-quiet" style="font-size:10px;">Target: --</span>
+              </div>
+              <div id="stBreakdownList" class="well mono" style="padding:8px 10px;font-size:10.5px;color:var(--ink-2);line-height:1.45;">Выполните диагностику канала для расчёта прозрачной формулы 0–100.</div>
+              <div id="stIssuesList" style="display:flex;flex-direction:column;gap:5px;"></div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:13.5px;font-weight:700;">Stock Wi-Fi vs Low-Latency</span>
+                <span id="stCompareCount" class="mono lbl-quiet" style="font-size:10.5px;">0 / 0 сессий</span>
+              </div>
+              <div id="stCompareRows" style="display:flex;flex-direction:column;gap:4px;">
+                <div class="well rec-diff-row"><span>Метрика</span><span>Stock</span><span>Low-Lat</span><span>Дельта</span></div>
+              </div>
+              <div style="font-size:12.5px;font-weight:700;margin-top:4px;">Декодеры MediaCodec / Frame timing</div>
+              <div id="stCodecBox" class="well mono" style="padding:8px 10px;font-size:10.5px;color:var(--ink-2);line-height:1.45;">Нет данных — запустите диагностику после/во время стриминга.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 2: Performance Overlay -->
+        <div id="streamViewOverlay" style="display:none;flex-direction:column;gap:11px;">
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:13.5px;font-weight:700;">Нативный Performance Overlay (HUD)</div>
+                  <div id="ovPermHint" class="lbl-quiet">Системное окно поверх Artemis / Moonlight / игр</div>
+                </div>
+                <div class="pill-row">
+                  <button id="tglOverlayMain" class="ctrl-chip ok" type="button"><span class="chip-dot"></span><span id="lblOverlayState">HUD ВЫКЛ</span></button>
+                </div>
+              </div>
+
+              <div class="pill-row">
+                <button id="btnOverlayGrant" class="ctrl-chip" type="button" style="font-size:11px;">Выдать разрешение Overlay (root)</button>
+                <button id="btnOverlaySys" class="ctrl-chip" type="button" style="font-size:11px;">Настройки Android</button>
+              </div>
+
+              <div style="font-size:12px;font-weight:600;color:var(--ink-2);">Отображаемые метрики (перетаскивание пальцем поддерживается):</div>
+              <div id="ovMetricsBar" class="pill-row">
+                <button class="ctrl-chip on" data-ovm="cpu" type="button"><span class="chip-dot"></span>CPU % / A75</button>
+                <button class="ctrl-chip on" data-ovm="gpu" type="button"><span class="chip-dot"></span>GPU % / МГц</button>
+                <button class="ctrl-chip on" data-ovm="temp" type="button"><span class="chip-dot"></span>Темп. °C</button>
+                <button class="ctrl-chip on" data-ovm="pwr" type="button"><span class="chip-dot"></span>Ватты / мА</button>
+                <button class="ctrl-chip on" data-ovm="net" type="button"><span class="chip-dot"></span>Wi-Fi / RTT</button>
+                <button class="ctrl-chip on" data-ovm="fps" type="button"><span class="chip-dot"></span>Frame P50</button>
+                <button class="ctrl-chip on" data-ovm="prof" type="button"><span class="chip-dot"></span>Профиль</button>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="font-size:13.5px;font-weight:700;">Геометрия и частота обновления</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <select id="selOvPos" class="rec-select">
+                  <option value="tr">Угол: Справа сверху</option>
+                  <option value="tl">Угол: Слева сверху</option>
+                  <option value="br">Угол: Справа снизу</option>
+                  <option value="bl">Угол: Слева снизу</option>
+                </select>
+                <select id="selOvSize" class="rec-select">
+                  <option value="sm">Размер: Компактный</option>
+                  <option value="md" selected>Размер: Средний</option>
+                  <option value="lg">Размер: Крупный</option>
+                </select>
+                <select id="selOvInt" class="rec-select">
+                  <option value="1000">Частота: 1 сек</option>
+                  <option value="2000" selected>Частота: 2 сек</option>
+                  <option value="5000">Частота: 5 сек</option>
+                </select>
+                <div class="well" style="display:flex;align-items:center;gap:8px;padding:4px 9px;">
+                  <span class="lbl-quiet mono" style="font-size:10px;">Фон <span id="lblOvAlpha">82</span>%</span>
+                  <input id="rngOvAlpha" type="range" min="40" max="95" value="82" style="flex:1;accent-color:var(--accent);" />
+                </div>
+              </div>
+              <button id="btnOvApply" class="ctrl-chip on" type="button" style="width:100%;justify-content:center;">Применить настройки HUD</button>
+              <div class="well mono" style="padding:8px 10px;font-size:10px;color:var(--ink-2);">
+                Оверлей использует нативный WindowManager TYPE_APPLICATION_OVERLAY. Недоступные поля (например, Frame P50 при закрытом Artemis) честно отображаются как N/A.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 3: Benchmark Lab (A/B) -->
+        <div id="streamViewBench" style="display:none;flex-direction:column;gap:11px;">
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:13.5px;font-weight:700;">Benchmark Lab — запуск замера</span>
+                <span id="benchStateLbl" class="mono lbl-quiet" style="font-size:10.5px;">Готов</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                <input id="inpBenchName" type="text" placeholder="Название (напр. Stock M3)" style="background:var(--well);color:var(--ink);border:1px solid var(--rim);border-radius:7px;padding:6px 9px;font-size:11.5px;" />
+                <select id="selBenchProf" class="rec-select">
+                  <option value="current">Профиль: текущий</option>
+                  <option value="travel">M3 · В дорогу (Stock 100%)</option>
+                  <option value="monitor">M1 · Второй монитор (LL)</option>
+                  <option value="gaming">M2 · Игры от розетки (Boost)</option>
+                </select>
+                <input id="inpBenchPkg" type="text" value="com.limelight.noir" placeholder="Пакет gfxinfo (опц.)" style="background:var(--well);color:var(--ink);border:1px solid var(--rim);border-radius:7px;padding:6px 9px;font-family:var(--mono);font-size:11px;" />
+                <select id="selBenchDur" class="rec-select">
+                  <option value="10">Длительность: 10 сек</option>
+                  <option value="16" selected>Длительность: 16 сек</option>
+                  <option value="24">Длительность: 24 сек</option>
+                </select>
+              </div>
+              <button id="btnRunBench" class="ctrl-chip on" type="button" style="width:100%;justify-content:center;">Запустить честный аппаратный замер</button>
+              <div class="lbl-quiet" style="font-size:10.5px;">Принудительная очистка ОЗУ (drop_caches / am kill-all) не выполняется, чтобы не искажать кэш и реальную картину работы системы.</div>
+              <div id="benchRunsList" style="display:flex;flex-direction:column;gap:5px;max-height:190px;overflow-y:auto;"></div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:13.5px;font-weight:700;">A/B-сравнение (Stock vs Edge Deck)</span>
+                <div style="display:flex;gap:6px;">
+                  <select id="selBenchA" class="rec-select"></select>
+                  <select id="selBenchB" class="rec-select"></select>
+                </div>
+              </div>
+              <div id="benchCompareRows" style="display:flex;flex-direction:column;gap:4px;">
+                <div class="well mono" style="padding:8px 10px;font-size:10.5px;color:var(--ink-2);">Запустите 2 прогона (например Stock и Edge Deck) для расчёта A/B-дельт.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Floating Bottom Navigation Capsule -->
@@ -1353,6 +1538,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
           <span>Самописец</span>
           <span id="badgeRec" class="dock-badge">LOG</span>
+        </button>
+        <button class="dock-tab" data-tab="stream" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+          <span>Стрим</span>
+          <span id="badgeStream" class="dock-badge">HUD</span>
         </button>
       </nav>
     </div>
@@ -1455,6 +1645,7 @@
       try { window.EdgeBridge.getPowerEvents('__onPowerEvents'); } catch (e) {}
     }
     if (tab === 'recorder') requestRecorder();
+    if (tab === 'stream') requestStreamAndOverlay();
     if (tab === 'load' && livePollEnabled) startLoadPolling();
     else stopLoadPolling();
   }
@@ -2842,6 +3033,265 @@
     $('inpRuleName').value = '';
     $('inpRuleNotify').value = '';
     $('feedbackMsg').textContent = 'Правило «' + rule.name + '» добавлено';
+  };
+
+  // === PHASE 4: STREAM LAB, PERFORMANCE OVERLAY & BENCHMARK LAB ===
+  let benchRunsCache = [];
+
+  function requestStreamAndOverlay() {
+    if (!hasNative) return;
+    window.EdgeBridge.getStreamHistory('__onStreamProbe');
+    window.EdgeBridge.runStreamProbe(($('inpStreamHost').value || '').trim(), false, 'auto', '__onStreamProbe');
+    window.EdgeBridge.getOverlayConfig('__onOverlayCfg');
+    window.EdgeBridge.getBenchmarkRuns('__onBenchRuns');
+  }
+
+  window.__onStreamProbe = (jsonStr) => {
+    try {
+      const b = JSON.parse(jsonStr);
+      const p = b.probe;
+      const sc = Number(b.score ?? -1);
+      $('streamScoreChip').textContent = sc >= 0 ? ('Score: ' + sc + '/100') : 'Score: N/A';
+      $('badgeStream').textContent = sc >= 0 ? String(sc) : 'HUD';
+
+      if (p && p.rssi > -150 && p.rssi < 0) {
+        $('stWifiMain').textContent = (p.band || 'N/A') + (p.channel > 0 ? (' · к.' + p.channel) : '');
+        $('stWifiSub').textContent = 'RSSI ' + p.rssi + ' dBm · PHY ' + (p.linkMbps || 'N/A') + ' Mbps' + (p.wifiStd ? (' · Wi-Fi ' + p.wifiStd) : '');
+        $('stPingMain').textContent = p.pingAvgMs != null ? (Number(p.pingAvgMs).toFixed(1) + ' ms') : 'N/A';
+        $('stPingSub').textContent = 'Jitter ' + (p.jitterMs != null ? (Number(p.jitterMs).toFixed(2) + ' ms') : 'N/A') +
+          (p.pingMinMs != null ? (' · ' + Number(p.pingMinMs).toFixed(1) + '–' + Number(p.pingMaxMs).toFixed(1)) : '');
+        $('stLossMain').textContent = (p.lossPct != null ? (Number(p.lossPct).toFixed(1) + '%') : 'N/A') + ' / ' + (p.txRetried ?? 0);
+        $('stLossSub').textContent = 'Wi-Fi RF: ' + (p.wifiTempDeciC > 0 ? ((p.wifiTempDeciC / 10).toFixed(1) + ' °C') : 'N/A') + ' · LL: ' + (p.wifiLl ? 'ON' : 'OFF');
+        $('stTargetLbl').textContent = 'Target: ' + (p.targetIp || 'N/A') + (p.ssid ? (' (' + p.ssid + ')') : '');
+      } else {
+        $('stWifiMain').textContent = 'N/A';
+        $('stWifiSub').textContent = 'Нажмите «Диагностика» для снятия замера';
+        $('stPingMain').textContent = 'N/A';
+        $('stLossMain').textContent = 'N/A';
+      }
+
+      $('stScoreMain').textContent = sc >= 0 ? (sc + ' / 100') : 'N/A';
+      $('stScoreMain').style.color = sc >= 85 ? 'var(--ok)' : (sc >= 65 ? 'var(--accent)' : (sc >= 0 ? 'var(--amber)' : 'var(--ink-2)'));
+      $('stScoreGrade').textContent = b.grade || 'N/A';
+
+      const bd = Array.isArray(b.breakdown) ? b.breakdown : [];
+      $('stBreakdownList').innerHTML = bd.length ? bd.map((line) => escapeHtml(line)).join('<br>') : 'Нет данных';
+
+      const issues = Array.isArray(b.issues) ? b.issues : [];
+      $('stIssuesList').innerHTML = issues.map((it) => {
+        const cls = it.severity === 'CRIT' ? 'crit' : (it.severity === 'WARN' ? 'warn' : '');
+        return `<div class="well event-row"><span class="ev-tag ${cls}">${escapeHtml(it.severity)}</span><span><strong>${escapeHtml(it.title)}</strong> — ${escapeHtml(it.detail)}</span></div>`;
+      }).join('');
+
+      const cmp = b.compare || {};
+      $('stCompareCount').textContent = (cmp.stockCount || 0) + ' Stock / ' + (cmp.llCount || 0) + ' LL';
+      const fmtCmp = (v, u) => (v == null ? 'N/A' : (Number(v).toFixed(1) + u));
+      const fmtDelta = (a, bVal, u) => (a == null || bVal == null) ? 'N/A' : ((bVal - a >= 0 ? '+' : '') + (bVal - a).toFixed(1) + u);
+      const cmpRows = [
+        ['Метрика', 'Stock Wi-Fi', 'Low-Latency', 'Дельта LL'],
+        ['Ping (ср.)', fmtCmp(cmp.stockAvgPing, ' мс'), fmtCmp(cmp.llAvgPing, ' мс'), fmtDelta(cmp.stockAvgPing, cmp.llAvgPing, ' мс')],
+        ['Jitter', fmtCmp(cmp.stockAvgJitter, ' мс'), fmtCmp(cmp.llAvgJitter, ' мс'), fmtDelta(cmp.stockAvgJitter, cmp.llAvgJitter, ' мс')],
+        ['Loss %', fmtCmp(cmp.stockAvgLoss, '%'), fmtCmp(cmp.llAvgLoss, '%'), fmtDelta(cmp.stockAvgLoss, cmp.llAvgLoss, '%')],
+        ['Score', fmtCmp(cmp.stockAvgScore, ''), fmtCmp(cmp.llAvgScore, ''), fmtDelta(cmp.stockAvgScore, cmp.llAvgScore, '')]
+      ];
+      $('stCompareRows').innerHTML = cmpRows.map((r, idx) =>
+        `<div class="well rec-diff-row" style="${idx === 0 ? 'font-weight:700;color:var(--ink-2);' : ''}">` +
+        `<span>${r[0]}</span><span>${escapeHtml(r[1])}</span><span>${escapeHtml(r[2])}</span><span style="color:var(--accent);">${escapeHtml(r[3])}</span></div>`
+      ).join('');
+
+      const codecs = Array.isArray(b.codecs) ? b.codecs : [];
+      const gfx = b.gfx;
+      let ch = '';
+      if (codecs.length) {
+        ch += codecs.map((c) =>
+          `${escapeHtml(c.codec)} (${c.width}x${c.height}) · lat avg ${c.latAvgMs.toFixed(1)} мс (min ${c.latMinMs.toFixed(1)} / max ${c.latMaxMs.toFixed(1)}) · ${c.frames} к.`
+        ).join('<br>');
+      } else {
+        ch += 'MediaCodec видео-статистика: N/A (нет свежих записей декодера)';
+      }
+      if (gfx && gfx.totalFrames > 0) {
+        ch += `<br><strong>gfxinfo (${escapeHtml(gfx.pkg)}):</strong> P50=${gfx.p50Ms ?? 'N/A'}мс · P95=${gfx.p95Ms ?? 'N/A'}мс · jank ${Number(gfx.jankyPct).toFixed(1)}% (${gfx.jankyFrames}/${gfx.totalFrames})`;
+      } else {
+        ch += '<br>gfxinfo (Artemis/Moonlight): N/A (клиент не активен)';
+      }
+      $('stCodecBox').innerHTML = ch;
+    } catch (e) {}
+  };
+
+  window.__onOverlayCfg = (jsonStr) => {
+    try {
+      const c = JSON.parse(jsonStr);
+      const run = !!c.running;
+      const perm = !!c.perm;
+      $('overlayStatusChip').textContent = 'HUD: ' + (run ? 'ON' : 'OFF');
+      $('lblOverlayState').textContent = run ? 'HUD ВКЛ' : 'HUD ВЫКЛ';
+      $('tglOverlayMain').classList.toggle('on', run);
+      $('ovPermHint').textContent = perm
+        ? 'Разрешение «Поверх других окон» выдано — оверлей готов'
+        : 'Нет разрешения SYSTEM_ALERT_WINDOW — нажмите кнопку выдачи';
+      $('ovPermHint').style.color = perm ? 'var(--ok)' : 'var(--amber)';
+
+      if (c.position) $('selOvPos').value = c.position;
+      if (c.size) $('selOvSize').value = c.size;
+      if (c.intervalMs) $('selOvInt').value = String(c.intervalMs);
+      if (c.alphaPct) {
+        $('rngOvAlpha').value = String(c.alphaPct);
+        $('lblOvAlpha').textContent = String(c.alphaPct);
+      }
+      const want = new Set(String(c.metricsCsv || '').split(','));
+      document.querySelectorAll('#ovMetricsBar button').forEach((b) => b.classList.toggle('on', want.has(b.dataset.ovm)));
+    } catch (e) {}
+  };
+
+  function collectOverlayCfg(enabledFlag) {
+    const metrics = [];
+    document.querySelectorAll('#ovMetricsBar button.on').forEach((b) => metrics.push(b.dataset.ovm));
+    return {
+      enabled: enabledFlag,
+      metricsCsv: metrics.join(',') || 'cpu,temp',
+      position: $('selOvPos').value,
+      alphaPct: Number($('rngOvAlpha').value || 82),
+      size: $('selOvSize').value,
+      intervalMs: Number($('selOvInt').value || 2000)
+    };
+  }
+
+  window.__onBenchDone = (jsonStr) => {
+    $('benchStateLbl').textContent = 'Готов';
+    $('btnRunBench').disabled = false;
+    try {
+      const res = JSON.parse(jsonStr);
+      if (res.error) {
+        $('feedbackMsg').textContent = res.error;
+        return;
+      }
+      if (Array.isArray(res.runs)) {
+        benchRunsCache = res.runs;
+        renderBenchRuns();
+      }
+      if (res.run) {
+        $('feedbackMsg').textContent = 'Бенчмарк «' + res.run.name + '» завершён (' + res.run.samplesCount + ' точек)';
+      }
+    } catch (e) {}
+  };
+
+  window.__onBenchRuns = (jsonStr) => {
+    try {
+      benchRunsCache = JSON.parse(jsonStr);
+      renderBenchRuns();
+    } catch (e) {}
+  };
+
+  window.__onBenchCompare = (jsonStr) => {
+    try {
+      const rows = JSON.parse(jsonStr);
+      if (!Array.isArray(rows) || !rows.length) {
+        $('benchCompareRows').innerHTML = '<div class="well rec-diff-row"><span>Выберите два сохранённых прогона (A и B)</span></div>';
+        return;
+      }
+      const hdr = '<div class="well rec-diff-row" style="font-weight:700;color:var(--ink-2);"><span>Метрика</span><span>Run A</span><span>Run B</span><span>Δ (B−A)</span></div>';
+      $('benchCompareRows').innerHTML = hdr + rows.map((r) =>
+        `<div class="well rec-diff-row"><span>${escapeHtml(r.label)}</span><span>${escapeHtml(r.valA)}</span><span>${escapeHtml(r.valB)}</span><span style="color:var(--accent);">${escapeHtml(r.delta)}</span></div>`
+      ).join('');
+    } catch (e) {}
+  };
+
+  function renderBenchRuns() {
+    const list = $('benchRunsList');
+    const selA = $('selBenchA');
+    const selB = $('selBenchB');
+    if (!benchRunsCache.length) {
+      list.innerHTML = '<div class="well mono" style="padding:8px 10px;font-size:10.5px;color:var(--ink-2);">Сохранённых замеров пока нет</div>';
+      selA.innerHTML = '<option value="">Run A</option>';
+      selB.innerHTML = '<option value="">Run B</option>';
+      return;
+    }
+    const opts = benchRunsCache.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.perfMode)})</option>`).join('');
+    const prevA = selA.value, prevB = selB.value;
+    selA.innerHTML = opts; selB.innerHTML = opts;
+    if (prevA && benchRunsCache.some((r) => r.id === prevA)) selA.value = prevA;
+    else selA.value = benchRunsCache[0].id;
+    if (prevB && benchRunsCache.some((r) => r.id === prevB)) selB.value = prevB;
+    else selB.value = benchRunsCache[benchRunsCache.length - 1].id;
+
+    list.innerHTML = benchRunsCache.slice().reverse().map((r) =>
+      `<div class="well" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;gap:8px;">` +
+        `<div style="display:flex;flex-direction:column;gap:2px;">` +
+          `<span style="font-size:11.5px;font-weight:600;">${escapeHtml(r.name)}</span>` +
+          `<span class="mono lbl-quiet" style="font-size:9.5px;">${escapeHtml(r.profileId)} · APmax ${Number(r.maxApTempC).toFixed(1)}° · ${Number(r.avgPowerW).toFixed(2)}Вт · A75 ${Math.round(r.c6StabilityPct)}% · GPU ${Math.round(r.gpuStabilityPct)}%</span>` +
+        `</div>` +
+        `<button class="ctrl-chip" type="button" data-delbench="${escapeHtml(r.id)}" style="min-height:24px;padding:2px 8px;font-size:10px;">×</button>` +
+      `</div>`
+    ).join('');
+    list.querySelectorAll('[data-delbench]').forEach((b) => b.onclick = () => {
+      if (hasNative) window.EdgeBridge.deleteBenchmarkRun(b.dataset.delbench, '__onBenchRuns');
+    });
+    if (hasNative && selA.value && selB.value) {
+      window.EdgeBridge.compareBenchmarks(selA.value, selB.value, '__onBenchCompare');
+    }
+  }
+
+  $('streamSubDiag').onclick = () => {
+    $('streamSubDiag').classList.add('active'); $('streamSubOverlay').classList.remove('active'); $('streamSubBench').classList.remove('active');
+    $('streamViewDiag').style.display = 'flex'; $('streamViewOverlay').style.display = 'none'; $('streamViewBench').style.display = 'none';
+  };
+  $('streamSubOverlay').onclick = () => {
+    $('streamSubOverlay').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubBench').classList.remove('active');
+    $('streamViewOverlay').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewBench').style.display = 'none';
+    if (hasNative) window.EdgeBridge.getOverlayConfig('__onOverlayCfg');
+  };
+  $('streamSubBench').onclick = () => {
+    $('streamSubBench').classList.add('active'); $('streamSubDiag').classList.remove('active'); $('streamSubOverlay').classList.remove('active');
+    $('streamViewBench').style.display = 'flex'; $('streamViewDiag').style.display = 'none'; $('streamViewOverlay').style.display = 'none';
+    if (hasNative) window.EdgeBridge.getBenchmarkRuns('__onBenchRuns');
+  };
+  $('btnStreamProbe').onclick = () => {
+    if (!hasNative) return;
+    $('feedbackMsg').textContent = 'Замер Wi-Fi, RTT и декодера MediaCodec...';
+    window.EdgeBridge.runStreamProbe(($('inpStreamHost').value || '').trim(), true, $('selStreamMode').value, '__onStreamProbe');
+  };
+  $('btnStreamClear').onclick = () => {
+    if (hasNative) window.EdgeBridge.clearStreamHistory('__onStreamProbe');
+  };
+  document.querySelectorAll('#ovMetricsBar button').forEach((b) => b.onclick = () => b.classList.toggle('on'));
+  $('rngOvAlpha').oninput = (e) => { $('lblOvAlpha').textContent = e.target.value; };
+  $('btnOverlayGrant').onclick = () => {
+    if (hasNative) window.EdgeBridge.grantOverlayPermission('__onOverlayCfg');
+  };
+  $('btnOverlaySys').onclick = () => {
+    if (hasNative) window.EdgeBridge.openOverlaySettings();
+  };
+  $('tglOverlayMain').onclick = () => {
+    if (!hasNative) return;
+    const nextOn = !$('tglOverlayMain').classList.contains('on');
+    window.EdgeBridge.setOverlayConfig(JSON.stringify(collectOverlayCfg(nextOn)), '__onOverlayCfg');
+  };
+  $('btnOvApply').onclick = () => {
+    if (!hasNative) return;
+    const isOn = $('tglOverlayMain').classList.contains('on');
+    window.EdgeBridge.setOverlayConfig(JSON.stringify(collectOverlayCfg(isOn)), '__onOverlayCfg');
+    $('feedbackMsg').textContent = 'Настройки оверлея применены';
+  };
+  $('btnRunBench').onclick = () => {
+    if (!hasNative) return;
+    const dur = Number($('selBenchDur').value || 16);
+    const prof = $('selBenchProf').value;
+    const pkg = ($('inpBenchPkg').value || '').trim();
+    const nm = ($('inpBenchName').value || ('Замер ' + prof)).trim();
+    $('benchStateLbl').textContent = 'Идёт замер (' + dur + ' с)...';
+    $('btnRunBench').disabled = true;
+    $('feedbackMsg').textContent = 'Benchmark Lab собирает телеметрию (' + dur + ' с)...';
+    window.EdgeBridge.startBenchmark(nm, prof, pkg, dur, '__onBenchDone');
+  };
+  $('selBenchA').onchange = () => {
+    if (hasNative && $('selBenchA').value && $('selBenchB').value) {
+      window.EdgeBridge.compareBenchmarks($('selBenchA').value, $('selBenchB').value, '__onBenchCompare');
+    }
+  };
+  $('selBenchB').onchange = () => {
+    if (hasNative && $('selBenchA').value && $('selBenchB').value) {
+      window.EdgeBridge.compareBenchmarks($('selBenchA').value, $('selBenchB').value, '__onBenchCompare');
+    }
   };
 
   // Boot
