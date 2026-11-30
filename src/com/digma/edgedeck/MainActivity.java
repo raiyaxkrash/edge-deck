@@ -22,6 +22,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -130,7 +137,7 @@ public class MainActivity extends Activity {
             }
         }
         String reqTab = intent.getStringExtra("set_tab");
-        if (SafetyManager.isAllowedTab(reqTab)) {
+        if (SafetyManager.isAllowedTab(reqTab) || "recorder".equals(reqTab)) {
             pendingLaunchTab = reqTab;
             if (webView != null) {
                 final String tab = reqTab;
@@ -384,6 +391,82 @@ public class MainActivity extends Activity {
             executor.execute(() -> {
                 fetchJsonStatus(null);
                 dispatchJs(callback, lastSafetyReport.toJson());
+            });
+        }
+
+        @JavascriptInterface
+        public void getRecorderData(long windowSec, String callback) {
+            final long win = Math.max(900L, Math.min(604800L, windowSec));
+            executor.execute(() -> {
+                long nowSec = System.currentTimeMillis() / 1000L;
+                long since = Math.max(0L, nowSec - win);
+                RootShell.Result dump = RootShell.exec(CTRL + " recorder-dump " + since, 10);
+                RootShell.Result bat = RootShell.exec(CTRL + " battery-health", 5);
+                String rawSamples = "";
+                String rawAnoms = "";
+                if (dump.ok() && dump.stdout != null) {
+                    int sIdx = dump.stdout.indexOf("===SAMPLES===");
+                    int aIdx = dump.stdout.indexOf("===ANOMALIES===");
+                    if (sIdx >= 0 && aIdx > sIdx) {
+                        rawSamples = dump.stdout.substring(sIdx + 13, aIdx);
+                        rawAnoms = dump.stdout.substring(aIdx + 15);
+                    } else {
+                        rawSamples = dump.stdout;
+                    }
+                }
+                List<FlightRecorder.Sample> samples = FlightRecorder.parseCsvRecords(rawSamples);
+                List<FlightRecorder.Anomaly> logged = FlightRecorder.parseAnomalies(rawAnoms);
+                FlightRecorder.BatteryHwInfo hw = FlightRecorder.parseBatteryHwInfo(bat.ok() ? bat.stdout : "");
+                FlightRecorder.WindowResult res = FlightRecorder.queryWindow(
+                        samples, logged, hw, nowSec, win, FlightRecorder.DEFAULT_MAX_POINTS);
+                dispatchJs(callback, FlightRecorder.toJsonResponse(res));
+            });
+        }
+
+        @JavascriptInterface
+        public void exportRecorder(long windowSec, String format, String callback) {
+            final long win = Math.max(900L, Math.min(604800L, windowSec));
+            final boolean asJson = "json".equalsIgnoreCase(format);
+            executor.execute(() -> {
+                try {
+                    long nowSec = System.currentTimeMillis() / 1000L;
+                    long since = Math.max(0L, nowSec - win);
+                    RootShell.Result dump = RootShell.exec(CTRL + " recorder-dump " + since, 10);
+                    RootShell.Result bat = RootShell.exec(CTRL + " battery-health", 5);
+                    String rawSamples = "";
+                    String rawAnoms = "";
+                    if (dump.ok() && dump.stdout != null) {
+                        int sIdx = dump.stdout.indexOf("===SAMPLES===");
+                        int aIdx = dump.stdout.indexOf("===ANOMALIES===");
+                        if (sIdx >= 0 && aIdx > sIdx) {
+                            rawSamples = dump.stdout.substring(sIdx + 13, aIdx);
+                            rawAnoms = dump.stdout.substring(aIdx + 15);
+                        } else {
+                            rawSamples = dump.stdout;
+                        }
+                    }
+                    List<FlightRecorder.Sample> samples = FlightRecorder.parseCsvRecords(rawSamples);
+                    List<FlightRecorder.Anomaly> logged = FlightRecorder.parseAnomalies(rawAnoms);
+                    FlightRecorder.BatteryHwInfo hw = FlightRecorder.parseBatteryHwInfo(bat.ok() ? bat.stdout : "");
+                    FlightRecorder.WindowResult res = FlightRecorder.queryWindow(
+                            samples, logged, hw, nowSec, win, FlightRecorder.DEFAULT_MAX_POINTS);
+
+                    String payload = asJson ? FlightRecorder.toJsonResponse(res) : FlightRecorder.toCsvExport(samples);
+                    String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                    String ext = asJson ? "json" : "csv";
+                    File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) dir = getFilesDir();
+                    File out = new File(dir, "EdgeDeck_Recorder_" + stamp + "." + ext);
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(payload.getBytes(StandardCharsets.UTF_8));
+                    }
+                    String resp = "{\"ok\":true,\"path\":" + SafetyManager.jsonQuote(out.getAbsolutePath())
+                            + ",\"bytes\":" + payload.length()
+                            + ",\"rows\":" + samples.size() + "}";
+                    dispatchJs(callback, resp);
+                } catch (Exception e) {
+                    dispatchJs(callback, "{\"ok\":false,\"error\":" + SafetyManager.jsonQuote(String.valueOf(e.getMessage())) + "}");
+                }
             });
         }
 
