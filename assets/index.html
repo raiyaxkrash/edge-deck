@@ -1057,7 +1057,7 @@
           <div class="well mono" style="padding:6px 10px;font-size:10px;color:var(--ink-2);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <span id="loadZramDisk">zRAM диск: -- · DuraSpeed --</span>
             <span id="tWifiVal">Wi-Fi RF: -- °C</span>
-            <span style="color:var(--ok);">I/O: kyber · AOT: speed-profile</span>
+            <span id="halAdapterBadge" style="color:var(--ok);">HAL: -- · I/O: kyber</span>
           </div>
         </div>
       </section>
@@ -1763,6 +1763,9 @@
     }
 
     lastData = data;
+    if ($('halAdapterBadge') && data.adapter_id) {
+      $('halAdapterBadge').textContent = `HAL: ${data.adapter_id} (${data.adapter_compat || 'VERIFIED'})`;
+    }
     const telemOk = Number(data.telemetry_valid ?? 1) === 1;
     const safeFallback = Number(data.safe_fallback ?? 0) === 1;
     const safetyLvl = String(data.safety_level || 'OK');
@@ -2095,6 +2098,11 @@
     $('loadZramSub').textContent = `zRAM: ${d.z_orig} → ${d.z_comp} МБ (${zRatio}×)`;
     const duraTxt = lastData ? (String(lastData.duraspeed_on || '0') === '1' ? 'ON' : 'OFF') : '--';
     $('loadZramDisk').textContent = `zRAM диск: ${d.z_disk || 0} МБ · DuraSpeed ${duraTxt}`;
+    if (lastData && $('halAdapterBadge')) {
+      const adId = lastData.adapter_id || 'generic';
+      const adCompat = lastData.adapter_compat || '--';
+      $('halAdapterBadge').textContent = `HAL: ${adId} (${adCompat})`;
+    }
 
     $('tCpuVal').textContent = (d.t_cpu / 10).toFixed(1) + ' °C';
     $('barTCpu').style.width = Math.min(100, Math.round((d.t_cpu / 10 / 90) * 100)) + '%';
