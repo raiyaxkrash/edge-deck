@@ -502,15 +502,29 @@
   }
   .dock-tab.active .dock-badge { background: rgba(0, 0, 0, 0.22); color: var(--accent-ink); }
 
+  /* Phase 2: Flight Recorder & Battery Lab */
+  .rec-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rec-chart-wrap { position: relative; border-radius: 12px; padding: 10px 12px; background: var(--well); border: 1px solid var(--rim); }
+  .rec-svg { width: 100%; height: 220px; display: block; touch-action: none; }
+  .rec-select {
+    background: var(--well); color: var(--ink); border: 1px solid var(--rim-strong);
+    border-radius: 9px; padding: 6px 10px; font-family: var(--mono); font-size: 11px; outline: none;
+  }
+  .rec-compare-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 11px; }
+  .rec-diff-row {
+    display: grid; grid-template-columns: 1.2fr 1fr 1fr 0.9fr; gap: 8px; align-items: center;
+    padding: 6px 10px; font-size: 11px; font-family: var(--mono);
+  }
+
   /* Responsive Portrait Tablet */
   @media (max-width: 900px) {
     .hdr-center { display: none; }
-    .cockpit-grid, .power-bottom, .tacho-grid, .dsp-split { grid-template-columns: 1fr; }
+    .cockpit-grid, .power-bottom, .tacho-grid, .dsp-split, .rec-compare-grid { grid-template-columns: 1fr; }
     .modes-hero-2, .modes-sub-4, .kpi-4, .therm-strip { grid-template-columns: repeat(2, 1fr); }
     .fader-row { grid-template-columns: 1fr; }
   }
   @media (max-width: 560px) {
-    .dock-tab { padding: 0 10px; font-size: 11px; }
+    .dock-tab { padding: 0 9px; font-size: 11px; }
     .dock-badge { display: none; }
   }
 </style>
@@ -1062,6 +1076,136 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB 5: FLIGHT RECORDER & BATTERY LAB -->
+      <section id="pane-recorder" class="pane">
+        <div class="card" style="padding:12px 14px;">
+          <div class="rec-toolbar">
+            <div class="seg-mini mono" id="recSubNav">
+              <button id="recTabCharts" class="active" type="button">Графики</button>
+              <button id="recTabBattery" type="button">Battery Lab</button>
+              <button id="recTabSessions" type="button">Сессии и сбои</button>
+            </div>
+            <div class="seg-mini mono" id="recWinBar">
+              <button class="active" data-win="900" type="button">15м</button>
+              <button data-win="3600" type="button">1ч</button>
+              <button data-win="21600" type="button">6ч</button>
+              <button data-win="86400" type="button">24ч</button>
+              <button data-win="604800" type="button">7д</button>
+            </div>
+            <div class="pill-row">
+              <button id="btnRecRefresh" class="btn-modern mono" type="button" style="min-height:32px;font-size:11px;">Обновить</button>
+              <button id="btnExportCsv" class="btn-modern mono" type="button" style="min-height:32px;font-size:11px;">CSV</button>
+              <button id="btnExportJson" class="btn-modern mono" type="button" style="min-height:32px;font-size:11px;">JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 1: Interactive Telemetry Recorder -->
+        <div id="recViewCharts" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="rec-toolbar">
+              <div class="pill-row" id="recMetricBar">
+                <button class="ctrl-chip on" data-metric="cpu" type="button"><span class="chip-dot"></span>CPU %</button>
+                <button class="ctrl-chip ok" data-metric="gpu" type="button"><span class="chip-dot"></span>GPU %</button>
+                <button class="ctrl-chip warm" data-metric="temp" type="button"><span class="chip-dot"></span>Темп. °C</button>
+                <button class="ctrl-chip" data-metric="pwr" type="button"><span class="chip-dot"></span>Мощность Вт</button>
+                <button class="ctrl-chip ok" data-metric="cap" type="button"><span class="chip-dot"></span>Заряд %</button>
+                <button class="ctrl-chip" data-metric="net" type="button"><span class="chip-dot"></span>Wi-Fi / Ping</button>
+              </div>
+              <div class="mono" style="display:flex;gap:10px;align-items:center;font-size:11px;">
+                <span id="recStatMin" style="color:var(--ink-2);">MIN --</span>
+                <span id="recStatAvg" style="color:var(--accent);font-weight:700;">AVG --</span>
+                <span id="recStatMax" style="color:var(--amber);">MAX --</span>
+                <span id="recCountBadge" style="color:var(--ink-3);">0 точек</span>
+              </div>
+            </div>
+
+            <div class="rec-chart-wrap">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
+                <span id="recCursorInfo" class="mono" style="font-size:11px;color:var(--ink-2);">Проведите по графику для инспекции точки</span>
+                <div class="seg-mini mono" id="recZoomBar" style="padding:2px;">
+                  <button class="active" data-zoom="1" type="button" style="min-height:22px;padding:2px 7px;font-size:10px;">100%</button>
+                  <button data-zoom="2" type="button" style="min-height:22px;padding:2px 7px;font-size:10px;">2×</button>
+                  <button data-zoom="4" type="button" style="min-height:22px;padding:2px 7px;font-size:10px;">4×</button>
+                </div>
+              </div>
+              <svg id="recChartSvg" class="rec-svg" viewBox="0 0 820 220"></svg>
+              <div id="recZoomPanRow" style="display:none;align-items:center;gap:10px;margin-top:6px;">
+                <span class="lbl-quiet mono" style="font-size:10px;">Сдвиг шкалы</span>
+                <input id="rngRecPan" type="range" min="0" max="100" value="100" style="flex:1;accent-color:var(--accent);" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 2: Battery Lab -->
+        <div id="recViewBattery" style="display:none;flex-direction:column;gap:11px;">
+          <div class="kpi-4">
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Power-Path удержание</span>
+              <span id="blHoldMin" class="kpi-val mono">-- мин</span>
+              <span id="blHoldShare" class="lbl-quiet">Доля времени: --%</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Энергопотребление</span>
+              <span id="blAvgPwr" class="kpi-val mono">-- Вт</span>
+              <span id="blPeakPwr" class="lbl-quiet">Пики: -- / -- Вт</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Циклы (окно / контроллер)</span>
+              <span id="blCycles" class="kpi-val mono">--</span>
+              <span id="blHwCycle" class="lbl-quiet">Счётчик IC: N/A</span>
+            </div>
+            <div class="card kpi-box">
+              <span class="lbl-quiet">Термонагрузка батареи</span>
+              <span id="blBatMax" class="kpi-val mono">-- °C</span>
+              <span id="blOver40" class="lbl-quiet">&gt;= 40 °C: -- мин</span>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:13.5px;font-weight:700;">Аппаратный топливный датчик (mt6358-gauge)</span>
+              <span id="blHwStatus" class="mono" style="font-size:11px;color:var(--ok);">--</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+              <div class="well mini-stat"><span class="lbl-quiet">Здоровье / Тип</span><span id="blHwHealth" class="mini-stat-v mono">N/A</span></div>
+              <div class="well mini-stat"><span class="lbl-quiet">Полный заряд (gauge)</span><span id="blHwFull" class="mini-stat-v mono">N/A</span></div>
+              <div class="well mini-stat"><span class="lbl-quiet">Остаток (counter)</span><span id="blHwCounter" class="mini-stat-v mono">N/A</span></div>
+              <div class="well mini-stat"><span class="lbl-quiet">Оценка износа</span><span id="blHwWear" class="mini-stat-v mono">N/A</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-view 3: Sessions Compare & Anomaly Log -->
+        <div id="recViewSessions" style="display:none;flex-direction:column;gap:11px;">
+          <div class="rec-compare-grid">
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:13.5px;font-weight:700;">Сравнение сессий</span>
+                <div style="display:flex;gap:6px;">
+                  <select id="selSessA" class="rec-select"></select>
+                  <select id="selSessB" class="rec-select"></select>
+                </div>
+              </div>
+              <div id="recCompareRows" style="display:flex;flex-direction:column;gap:4px;">
+                <div class="well rec-diff-row"><span>Нет сессий</span><span>--</span><span>--</span><span>--</span></div>
+              </div>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:13.5px;font-weight:700;">Обнаруженные аномалии</span>
+                <span id="recAnomCount" class="mono" style="font-size:11px;color:var(--ok);">0</span>
+              </div>
+              <div id="recAnomList" style="display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;">
+                <div class="well event-row"><span>--:--</span><span class="ev-tag">INFO</span><span>Аномалий за выбранное окно не зафиксировано</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Floating Bottom Navigation Capsule -->
@@ -1086,6 +1230,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           <span>Звук и авто</span>
           <span id="badgeAudio" class="dock-badge">DSP</span>
+        </button>
+        <button class="dock-tab" data-tab="recorder" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+          <span>Самописец</span>
+          <span id="badgeRec" class="dock-badge">LOG</span>
         </button>
       </nav>
     </div>
@@ -1187,6 +1336,7 @@
     if (tab === 'power' && hasNative) {
       try { window.EdgeBridge.getPowerEvents('__onPowerEvents'); } catch (e) {}
     }
+    if (tab === 'recorder') requestRecorder();
     if (tab === 'load' && livePollEnabled) startLoadPolling();
     else stopLoadPolling();
   }
@@ -1578,13 +1728,24 @@
   function renderLoadStats(d) {
     if (!d || d.error) return;
     let cpuPct = 0, a55Pct = 0, a75Pct = 0;
+    const corePcts = [0, 0, 0, 0, 0, 0, 0, 0];
     const hasDelta = prevStat !== null;
     if (prevStat) {
       cpuPct = calcDeltaPct(d.cpu_act, d.cpu_tot, prevStat.cpu_act, prevStat.cpu_tot);
       a55Pct = calcDeltaPct(d.a55_act, d.a55_tot, prevStat.a55_act, prevStat.a55_tot);
       a75Pct = calcDeltaPct(d.a75_act, d.a75_tot, prevStat.a75_act, prevStat.a75_tot);
+      if (Array.isArray(d.cores_raw) && Array.isArray(prevStat.cores_raw) && d.cores_raw.length >= 16) {
+        for (let i = 0; i < 8; i++) {
+          corePcts[i] = calcDeltaPct(d.cores_raw[i * 2], d.cores_raw[i * 2 + 1], prevStat.cores_raw[i * 2], prevStat.cores_raw[i * 2 + 1]);
+        }
+      } else {
+        for (let i = 0; i < 8; i++) corePcts[i] = i < 6 ? a55Pct : a75Pct;
+      }
     }
-    prevStat = { cpu_act: d.cpu_act, cpu_tot: d.cpu_tot, a55_act: d.a55_act, a55_tot: d.a55_tot, a75_act: d.a75_act, a75_tot: d.a75_tot };
+    prevStat = {
+      cpu_act: d.cpu_act, cpu_tot: d.cpu_tot, a55_act: d.a55_act, a55_tot: d.a55_tot,
+      a75_act: d.a75_act, a75_tot: d.a75_tot, cores_raw: Array.isArray(d.cores_raw) ? d.cores_raw : null
+    };
     const gpuPct = Math.max(0, Math.min(100, Number(d.gpu_busy || 0)));
     if (hasDelta) pushHist(cpuHist, cpuPct);
     pushHist(gpuHist, gpuPct);
@@ -1594,11 +1755,12 @@
     renderSparkline('cpuSparkSvg', cpuHist, 'var(--accent)');
     $('cpuClusterTxt').textContent = `A55: ${hasDelta ? a55Pct + '%' : '...'} · ${d.c0_mhz} МГц · A75: ${hasDelta ? a75Pct + '%' : '...'} · ${d.c6_mhz} МГц`;
 
-    // Animate core pips proportionally to cluster load
+    // Animate individual core pips proportionally to per-core load
     const pips = $('coreMap') ? $('coreMap').children : [];
     for (let i = 0; i < pips.length; i++) {
-      const pct = i < 6 ? a55Pct : a75Pct;
+      const pct = corePcts[i] ?? (i < 6 ? a55Pct : a75Pct);
       pips[i].style.opacity = String(Math.max(0.22, Math.min(1, 0.25 + (pct / 100) * 0.75)));
+      pips[i].title = 'CPU' + i + ': ' + pct + '%';
     }
 
     $('loadGpuPct').textContent = gpuPct + '%';
@@ -1963,6 +2125,296 @@
       if (hasNative) window.EdgeBridge.setAutoRules(w, a, r, t, '__onActionDone');
     };
   });
+
+  // === PHASE 2: FLIGHT RECORDER & BATTERY LAB ===
+  let recWindowSec = 900;
+  let recMetric = 'cpu';
+  let recZoom = 1;
+  let recPanPct = 100;
+  let recData = null;
+
+  function fmtTimeShort(epochSec) {
+    if (!epochSec) return '--:--';
+    const d = new Date(epochSec * 1000);
+    return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function requestRecorder() {
+    if (!hasNative) return;
+    $('btnRecRefresh').textContent = 'Загрузка...';
+    window.EdgeBridge.getRecorderData(recWindowSec, '__onRecorderData');
+  }
+
+  window.__onRecorderData = (jsonStr) => {
+    $('btnRecRefresh').textContent = 'Обновить';
+    try {
+      recData = JSON.parse(jsonStr);
+      renderRecorderView();
+    } catch (e) {}
+  };
+
+  window.__onExportDone = (jsonStr) => {
+    try {
+      const res = JSON.parse(jsonStr);
+      if (res.ok) {
+        $('feedbackMsg').textContent = `Экспорт (${res.rows} точек): ` + String(res.path).split(/[\\/]/).pop();
+      } else {
+        $('feedbackMsg').textContent = 'Ошибка экспорта: ' + (res.error || 'unknown');
+      }
+    } catch (e) {}
+  };
+
+  function getSlicedSamples() {
+    const samples = (recData && Array.isArray(recData.samples)) ? recData.samples : [];
+    if (samples.length <= 2 || recZoom <= 1) return samples;
+    const winLen = Math.max(4, Math.floor(samples.length / recZoom));
+    const maxStart = Math.max(0, samples.length - winLen);
+    const startIdx = Math.round((recPanPct / 100) * maxStart);
+    return samples.slice(startIdx, Math.min(samples.length, startIdx + winLen));
+  }
+
+  function metricConfig(m) {
+    switch (m) {
+      case 'gpu':  return { label: 'GPU %', unit: '%', color: 'var(--ok)', minY: 0, maxY: 100, val: (s) => s.gpu, statKey: 'gpu' };
+      case 'temp': return { label: 'Темп. BAT / AP', unit: '°C', color: 'var(--amber)', minY: 20, maxY: 75, val: (s) => s.t_bat, val2: (s) => s.t_ap, statKey: 't_bat' };
+      case 'pwr':  return { label: 'Мощность Вт', unit: 'Вт', color: 'var(--accent)', minY: -12, maxY: 18, val: (s) => s.pwr, statKey: 'power' };
+      case 'cap':  return { label: 'Заряд %', unit: '%', color: 'var(--ok)', minY: 0, maxY: 100, val: (s) => s.cap, statKey: 'cap' };
+      case 'net':  return { label: 'Wi-Fi RSSI / Ping', unit: 'dBm', color: 'var(--accent)', minY: -95, maxY: -30, val: (s) => s.rssi, statKey: 'ping' };
+      case 'cpu':
+      default:     return { label: 'CPU %', unit: '%', color: 'var(--accent)', minY: 0, maxY: 100, val: (s) => s.cpu, val2: (s) => s.a75, statKey: 'cpu' };
+    }
+  }
+
+  function renderRecorderChart() {
+    const svg = $('recChartSvg');
+    if (!svg || !recData) return;
+    const cfg = metricConfig(recMetric);
+    const st = recData.stats ? recData.stats[cfg.statKey] : null;
+    if (st && st.n > 0) {
+      $('recStatMin').textContent = 'MIN ' + st.min + ' ' + (recMetric === 'net' ? 'мс' : cfg.unit);
+      $('recStatAvg').textContent = 'AVG ' + st.avg + ' ' + (recMetric === 'net' ? 'мс' : cfg.unit);
+      $('recStatMax').textContent = 'MAX ' + st.max + ' ' + (recMetric === 'net' ? 'мс' : cfg.unit);
+    } else {
+      $('recStatMin').textContent = 'MIN N/A';
+      $('recStatAvg').textContent = 'AVG N/A';
+      $('recStatMax').textContent = 'MAX N/A';
+    }
+    $('recCountBadge').textContent = (recData.raw_count || 0) + ' записей';
+
+    const pts = getSlicedSamples();
+    const W = 820, H = 220, padL = 44, padR = 14, padT = 16, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    if (pts.length < 2) {
+      svg.innerHTML = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="var(--rim)" rx="6"/>` +
+        `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--ink-2)" font-family="var(--mono)" font-size="12">Накопление точек телеметрии (${pts.length}/2) · опрос каждые 10–60 с</text>`;
+      return;
+    }
+
+    let yMin = cfg.minY, yMax = cfg.maxY;
+    const vals = pts.map(cfg.val).filter((v) => v !== null && v !== undefined && !Number.isNaN(Number(v))).map(Number);
+    if (vals.length > 0 && (recMetric === 'temp' || recMetric === 'pwr')) {
+      const vLo = Math.min(...vals), vHi = Math.max(...vals);
+      yMin = Math.min(yMin, Math.floor(vLo - 2));
+      yMax = Math.max(yMax, Math.ceil(vHi + 2));
+    }
+    const spanY = Math.max(1, yMax - yMin);
+    const t0 = pts[0].ts, t1 = Math.max(t0 + 1, pts[pts.length - 1].ts), spanT = t1 - t0;
+    const xAt = (ts) => padL + ((ts - t0) / spanT) * plotW;
+    const yAt = (v) => padT + (1 - Math.max(0, Math.min(1, (v - yMin) / spanY))) * plotH;
+
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const frac = i / 4;
+      const y = (padT + frac * plotH).toFixed(1);
+      const valLbl = (yMax - frac * spanY).toFixed(recMetric === 'pwr' ? 1 : 0);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--rim)" stroke-dasharray="${i === 4 ? '' : '3 4'}"/>` +
+        `<text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)" font-size="9">${valLbl}</text>`;
+    }
+    grid += `<text x="${padL}" y="${H - 6}" fill="var(--ink-3)" font-family="var(--mono)" font-size="9">${fmtTimeShort(t0)}</text>` +
+      `<text x="${padL + plotW / 2}" y="${H - 6}" text-anchor="middle" fill="var(--ink-3)" font-family="var(--mono)" font-size="9">${fmtTimeShort(Math.round((t0 + t1) / 2))}</text>` +
+      `<text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)" font-size="9">${fmtTimeShort(t1)}</text>`;
+
+    // Primary line segments (handle null gaps honestly without interpolating N/A)
+    let path1 = '', pen = false;
+    pts.forEach((s) => {
+      const v = cfg.val(s);
+      if (v === null || v === undefined || Number.isNaN(Number(v))) { pen = false; return; }
+      const x = xAt(s.ts).toFixed(1), y = yAt(Number(v)).toFixed(1);
+      path1 += (pen ? ' L ' : ' M ') + x + ' ' + y;
+      pen = true;
+    });
+
+    // Optional secondary line (AP temp or A75 big core load)
+    let path2 = '';
+    if (cfg.val2) {
+      let pen2 = false;
+      pts.forEach((s) => {
+        const v = cfg.val2(s);
+        if (v === null || v === undefined || Number.isNaN(Number(v))) { pen2 = false; return; }
+        path2 += (pen2 ? ' L ' : ' M ') + xAt(s.ts).toFixed(1) + ' ' + yAt(Number(v)).toFixed(1);
+        pen2 = true;
+      });
+    }
+
+    // Event / Anomaly markers inside visible range
+    let markers = '';
+    const anoms = Array.isArray(recData.anomalies) ? recData.anomalies : [];
+    anoms.forEach((a) => {
+      if (a.ts >= t0 && a.ts <= t1) {
+        const ax = xAt(a.ts).toFixed(1);
+        const col = a.sev === 'CRITICAL' ? 'var(--danger)' : 'var(--amber)';
+        markers += `<line x1="${ax}" y1="${padT}" x2="${ax}" y2="${padT + plotH}" stroke="${col}" stroke-opacity="0.45" stroke-dasharray="2 2"/>` +
+          `<circle cx="${ax}" cy="${padT + 5}" r="3.5" fill="${col}"/>`;
+      }
+    });
+
+    svg.innerHTML = grid + markers +
+      (path2 ? `<path d="${path2.trim()}" fill="none" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/>` : '') +
+      (path1 ? `<path d="${path1.trim()}" fill="none" stroke="${cfg.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` : '') +
+      `<line id="recCrossX" x1="-10" y1="${padT}" x2="-10" y2="${padT + plotH}" stroke="var(--ink-2)" stroke-dasharray="2 2" opacity="0"/>` +
+      `<circle id="recCrossDot" cx="-10" cy="-10" r="4" fill="${cfg.color}" stroke="var(--surface)" stroke-width="2" opacity="0"/>`;
+
+    svg.onpointermove = svg.onpointerdown = (ev) => {
+      const rect = svg.getBoundingClientRect();
+      const relX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
+      const frac = Math.max(0, Math.min(1, (relX - padL) / plotW));
+      const targetTs = t0 + frac * spanT;
+      let best = pts[0], bestDist = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const dist = Math.abs(pts[i].ts - targetTs);
+        if (dist < bestDist) { bestDist = dist; best = pts[i]; }
+      }
+      const v = cfg.val(best);
+      const cx = xAt(best.ts).toFixed(1);
+      if ($('recCrossX')) { $('recCrossX').setAttribute('x1', cx); $('recCrossX').setAttribute('x2', cx); $('recCrossX').setAttribute('opacity', '1'); }
+      if ($('recCrossDot') && v !== null && v !== undefined) {
+        $('recCrossDot').setAttribute('cx', cx);
+        $('recCrossDot').setAttribute('cy', yAt(Number(v)).toFixed(1));
+        $('recCrossDot').setAttribute('opacity', '1');
+      }
+      const valTxt = (v !== null && v !== undefined) ? (v + ' ' + cfg.unit) : 'N/A';
+      $('recCursorInfo').textContent = `${fmtTimeShort(best.ts)} · ${cfg.label}: ${valTxt} · ${best.preset || 'custom'} · ${best.hold ? 'Power-Path' : (best.usb ? 'USB' : 'BAT')}`;
+    };
+  }
+
+  function renderBatteryLab() {
+    if (!recData) return;
+    const lab = recData.battery_lab || {};
+    const hw = recData.battery_hw || {};
+    $('blHoldMin').textContent = (lab.hold_min ?? 0) + ' мин';
+    $('blHoldShare').textContent = 'Доля времени: ' + (lab.hold_share_pct ?? 0) + '%';
+    $('blAvgPwr').textContent = (lab.avg_power_w ?? 0) + ' Вт';
+    $('blPeakPwr').textContent = 'Заряд +' + (lab.peak_charge_w ?? 0) + ' / Разряд ' + (lab.peak_discharge_w ?? 0) + ' Вт';
+    $('blCycles').textContent = (lab.equiv_cycles ?? 0) + ' экв.';
+    $('blHwCycle').textContent = 'Счётчик IC: ' + (hw.cycle_count !== null && hw.cycle_count !== undefined ? hw.cycle_count : 'N/A');
+    const stBat = recData.stats ? recData.stats.t_bat : null;
+    $('blBatMax').textContent = (stBat && stBat.max !== null) ? (stBat.max + ' °C') : 'N/A';
+    $('blOver40').textContent = '>= 40 °C: ' + (lab.min_over_40c ?? 0) + ' мин';
+    $('blHwStatus').textContent = (hw.status || 'N/A') + ' · ' + (hw.technology || 'N/A');
+    $('blHwHealth').textContent = hw.health || 'N/A';
+    $('blHwFull').textContent = hw.charge_full_mah !== null && hw.charge_full_mah !== undefined ? (hw.charge_full_mah + ' мА·ч') : 'N/A';
+    $('blHwCounter').textContent = hw.charge_counter_mah !== null && hw.charge_counter_mah !== undefined ? (hw.charge_counter_mah + ' мА·ч') : 'N/A';
+    $('blHwWear').textContent = hw.wear_health_pct !== null && hw.wear_health_pct !== undefined ? (hw.wear_health_pct + '%') : 'N/A';
+  }
+
+  function renderSessionsAndAnomalies() {
+    if (!recData) return;
+    const anoms = Array.isArray(recData.anomalies) ? recData.anomalies : [];
+    $('badgeRec').textContent = anoms.length > 0 ? (anoms.length + '!') : (recData.raw_count || 0);
+    $('recAnomCount').textContent = anoms.length + ' событий';
+    $('recAnomCount').style.color = anoms.length > 0 ? 'var(--amber)' : 'var(--ok)';
+    if (!anoms.length) {
+      $('recAnomList').innerHTML = '<div class="well event-row"><span>--:--</span><span class="ev-tag ok">OK</span><span>Аномалий за выбранное окно не зафиксировано</span></div>';
+    } else {
+      $('recAnomList').innerHTML = anoms.slice(0, 25).map((a) => {
+        const cls = a.sev === 'CRITICAL' ? 'danger' : 'amber';
+        return `<div class="well event-row"><span>${fmtTimeShort(a.ts)}</span><span class="ev-tag ${cls}">${escapeHtml(a.kind)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(a.msg)}</span></div>`;
+      }).join('');
+    }
+
+    const sessions = Array.isArray(recData.sessions) ? recData.sessions : [];
+    const selA = $('selSessA'), selB = $('selSessB');
+    if (sessions.length === 0) {
+      selA.innerHTML = '<option value="-1">Нет сессий</option>';
+      selB.innerHTML = '<option value="-1">Нет сессий</option>';
+      $('recCompareRows').innerHTML = '<div class="well rec-diff-row"><span>Недостаточно точек</span><span>--</span><span>--</span><span>--</span></div>';
+      return;
+    }
+    const opts = sessions.map((s, idx) =>
+      `<option value="${idx}">#${s.id} · ${escapeHtml(s.preset)} (${fmtTimeShort(s.start)}–${fmtTimeShort(s.end)})</option>`
+    ).join('');
+    const prevA = selA.value, prevB = selB.value;
+    selA.innerHTML = opts;
+    selB.innerHTML = opts;
+    selA.selectedIndex = (prevA !== '' && Number(prevA) < sessions.length) ? Number(prevA) : 0;
+    selB.selectedIndex = (prevB !== '' && Number(prevB) < sessions.length) ? Number(prevB) : Math.min(1, sessions.length - 1);
+    renderSessionDiff();
+  }
+
+  function renderSessionDiff() {
+    if (!recData || !Array.isArray(recData.sessions) || recData.sessions.length === 0) return;
+    const a = recData.sessions[$('selSessA').selectedIndex] || recData.sessions[0];
+    const b = recData.sessions[$('selSessB').selectedIndex] || recData.sessions[0];
+    const durA = Math.max(1, Math.round((a.end - a.start) / 60)), durB = Math.max(1, Math.round((b.end - b.start) / 60));
+    const rows = [
+      ['Метрика', '#' + a.id + ' (' + a.preset + ')', '#' + b.id + ' (' + b.preset + ')', 'Δ (B−A)'],
+      ['Длительность', durA + ' мин', durB + ' мин', (durB - durA >= 0 ? '+' : '') + (durB - durA) + 'м'],
+      ['CPU ср. / макс', a.avg_cpu + '/' + a.max_cpu + '%', b.avg_cpu + '/' + b.max_cpu + '%', (b.avg_cpu - a.avg_cpu >= 0 ? '+' : '') + (b.avg_cpu - a.avg_cpu).toFixed(1) + '%'],
+      ['GPU ср.', a.avg_gpu + '%', b.avg_gpu + '%', (b.avg_gpu - a.avg_gpu >= 0 ? '+' : '') + (b.avg_gpu - a.avg_gpu).toFixed(1) + '%'],
+      ['Батарея ср.', a.avg_bat + ' °C', b.avg_bat + ' °C', (b.avg_bat - a.avg_bat >= 0 ? '+' : '') + (b.avg_bat - a.avg_bat).toFixed(1) + '°'],
+      ['Плата AP ср.', a.avg_ap + ' °C', b.avg_ap + ' °C', (b.avg_ap - a.avg_ap >= 0 ? '+' : '') + (b.avg_ap - a.avg_ap).toFixed(1) + '°'],
+      ['Мощность ср.', a.avg_pwr + ' Вт', b.avg_pwr + ' Вт', (b.avg_pwr - a.avg_pwr >= 0 ? '+' : '') + (b.avg_pwr - a.avg_pwr).toFixed(2) + 'Вт'],
+      ['Power-Path %', a.hold_pct + '%', b.hold_pct + '%', (b.hold_pct - a.hold_pct >= 0 ? '+' : '') + (b.hold_pct - a.hold_pct).toFixed(0) + '%']
+    ];
+    $('recCompareRows').innerHTML = rows.map((r, idx) =>
+      `<div class="well rec-diff-row" style="${idx === 0 ? 'font-weight:700;color:var(--ink-2);' : ''}">` +
+      `<span>${r[0]}</span><span>${escapeHtml(r[1])}</span><span>${escapeHtml(r[2])}</span><span style="color:var(--accent);">${escapeHtml(r[3])}</span></div>`
+    ).join('');
+  }
+
+  function renderRecorderView() {
+    renderRecorderChart();
+    renderBatteryLab();
+    renderSessionsAndAnomalies();
+  }
+
+  $('recTabCharts').onclick = () => {
+    $('recTabCharts').classList.add('active'); $('recTabBattery').classList.remove('active'); $('recTabSessions').classList.remove('active');
+    $('recViewCharts').style.display = 'flex'; $('recViewBattery').style.display = 'none'; $('recViewSessions').style.display = 'none';
+  };
+  $('recTabBattery').onclick = () => {
+    $('recTabBattery').classList.add('active'); $('recTabCharts').classList.remove('active'); $('recTabSessions').classList.remove('active');
+    $('recViewBattery').style.display = 'flex'; $('recViewCharts').style.display = 'none'; $('recViewSessions').style.display = 'none';
+  };
+  $('recTabSessions').onclick = () => {
+    $('recTabSessions').classList.add('active'); $('recTabCharts').classList.remove('active'); $('recTabBattery').classList.remove('active');
+    $('recViewSessions').style.display = 'flex'; $('recViewCharts').style.display = 'none'; $('recViewBattery').style.display = 'none';
+  };
+  document.querySelectorAll('#recWinBar button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#recWinBar button').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    recWindowSec = Number(b.dataset.win || 900);
+    requestRecorder();
+  });
+  document.querySelectorAll('#recMetricBar button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#recMetricBar button').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    recMetric = b.dataset.metric || 'cpu';
+    renderRecorderChart();
+  });
+  document.querySelectorAll('#recZoomBar button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#recZoomBar button').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    recZoom = Number(b.dataset.zoom || 1);
+    $('recZoomPanRow').style.display = recZoom > 1 ? 'flex' : 'none';
+    renderRecorderChart();
+  });
+  $('rngRecPan').oninput = (e) => { recPanPct = Number(e.target.value); renderRecorderChart(); };
+  $('btnRecRefresh').onclick = requestRecorder;
+  $('btnExportCsv').onclick = () => { if (hasNative) window.EdgeBridge.exportRecorder(recWindowSec, 'csv', '__onExportDone'); };
+  $('btnExportJson').onclick = () => { if (hasNative) window.EdgeBridge.exportRecorder(recWindowSec, 'json', '__onExportDone'); };
+  $('selSessA').onchange = renderSessionDiff;
+  $('selSessB').onchange = renderSessionDiff;
 
   // Boot
   renderSparkline('cpuSparkSvg', cpuHist, 'var(--accent)');
