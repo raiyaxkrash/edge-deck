@@ -32,10 +32,18 @@ DOCK_CONF="$TOOL_DIR/dock.conf"
 RULES_TSV="$TOOL_DIR/rules_eval.tsv"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
 
-mkdir -p "$TOOL_DIR" "$REC_DIR"
+[ -d "$REC_DIR" ] || mkdir -p "$TOOL_DIR" "$REC_DIR"
 
 json_escape() {
-  printf "%s" "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
+  case "$1" in
+    *\"*|*\\*|*'	'*|*'
+'*)
+      printf "%s" "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
+      ;;
+    *)
+      printf "%s" "$1"
+      ;;
+  esac
 }
 
 log_event() {
@@ -59,9 +67,10 @@ is_int() {
 }
 
 check_telemetry_sanity() {
-  cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null | tr -d ' \r\n')
-  temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null | tr -d ' \r\n')
-  vbat=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null | tr -d ' \r\n')
+  cap=""; temp=""; vbat=""
+  read -r cap < /sys/class/power_supply/battery/capacity 2>/dev/null
+  read -r temp < /sys/class/power_supply/battery/temp 2>/dev/null
+  read -r vbat < /sys/class/power_supply/battery/voltage_now 2>/dev/null
   if ! is_int "$cap" || [ "$cap" -lt 0 ] || [ "$cap" -gt 100 ]; then
     echo "0" > "$TELEM_OK_FILE"
     return 1
@@ -90,15 +99,16 @@ write_and_verify() {
   label="${3:-$target_path}"
   [ ! -e "$target_path" ] && return 1
   printf "%s\n" "$target_val" > "$target_path" 2>/dev/null
-  readback=$(head -n 1 "$target_path" 2>/dev/null | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-  want=$(printf "%s" "$target_val" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  readback=""
+  read -r readback < "$target_path" 2>/dev/null
+  want="$target_val"
   if [ "$readback" = "$want" ]; then
-    rm -f "$VERIFY_ERR_FILE" 2>/dev/null
+    [ -e "$VERIFY_ERR_FILE" ] && rm -f "$VERIFY_ERR_FILE" 2>/dev/null
     return 0
   fi
-  # Kernel may format clabcct or numeric sysfs slightly differently; allow numeric equality if both are ints
+  # Kernel may format numeric sysfs slightly differently; allow numeric equality if both are ints
   if is_int "$want" && is_int "$readback" && [ "$want" -eq "$readback" ] 2>/dev/null; then
-    rm -f "$VERIFY_ERR_FILE" 2>/dev/null
+    [ -e "$VERIFY_ERR_FILE" ] && rm -f "$VERIFY_ERR_FILE" 2>/dev/null
     return 0
   fi
   msg="${label}: want=${want}, got=${readback:-empty}"
@@ -173,7 +183,7 @@ get_conflicts() {
       [ -d "$mod" ] || continue
       [ -f "$mod/disable" ] && continue
       [ -f "$mod/remove" ] && continue
-      mname=$(basename "$mod")
+      mname="${mod##*/}"
       [ "$mname" = "edge-deck" ] && continue
       case "$mname" in
         *acc*|*ACC*|*thermal*|*Thermal*|*fde*|*FDE*|*lkt*|*LKT*|*ktweak*|*magnetar*|*nfs*|*charge*)
@@ -193,7 +203,8 @@ get_conflicts() {
 }
 
 get_hb_age() {
-  hb=$(cat "$HB_FILE" 2>/dev/null)
+  hb=""
+  [ -r "$HB_FILE" ] && read -r hb < "$HB_FILE"
   is_int "$hb" || { echo "-1"; return; }
   now=$(date +%s 2>/dev/null || echo 0)
   is_int "$now" || { echo "-1"; return; }
@@ -203,7 +214,8 @@ get_hb_age() {
 }
 
 ensure_daemon() {
-  pid=$(cat "$PIDFILE" 2>/dev/null)
+  pid=""
+  [ -r "$PIDFILE" ] && read -r pid < "$PIDFILE"
   hb_age=$(get_hb_age)
   need_restart=0
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
@@ -769,15 +781,25 @@ case "$1" in
       check_telemetry_sanity || { safe_fallback_charge; echo "ERR_SENSOR_UNAVAILABLE"; exit 1; }
     fi
 
-    # Save pre-apply snapshot for atomic rollback
-    s_stay=$(settings get global stay_on_while_plugged_in 2>/dev/null); [ "$s_stay" = "null" ] || [ -z "$s_stay" ] && s_stay=0
-    s_tout=$(settings get system screen_off_timeout 2>/dev/null); [ "$s_tout" = "null" ] || [ -z "$s_tout" ] && s_tout=60000
-    s_bm=$(settings get system screen_brightness_mode 2>/dev/null); [ "$s_bm" = "null" ] || [ -z "$s_bm" ] && s_bm=1
-    s_br=$(settings get system screen_brightness 2>/dev/null); [ "$s_br" = "null" ] || [ -z "$s_br" ] && s_br=128
-    s_nl=$(settings get secure night_display_activated 2>/dev/null); [ "$s_nl" = "null" ] || [ -z "$s_nl" ] && s_nl=0
-    s_dal=$(settings get secure accessibility_display_daltonizer_enabled 2>/dev/null); [ "$s_dal" = "null" ] || [ -z "$s_dal" ] && s_dal=0
-    s_wll=$(cat "$WIFI_LL_FLAG" 2>/dev/null || echo 0)
-    s_preset=$(cat "$PRESET_FILE" 2>/dev/null || echo travel)
+    # Save pre-apply snapshot in parallel for atomic rollback
+    snap_dir="$TOOL_DIR/.snap_tmp"
+    [ -d "$snap_dir" ] || mkdir -p "$snap_dir" 2>/dev/null
+    (cmd settings get global stay_on_while_plugged_in 2>/dev/null > "$snap_dir/stay") &
+    (cmd settings get system screen_off_timeout 2>/dev/null > "$snap_dir/tout") &
+    (cmd settings get system screen_brightness_mode 2>/dev/null > "$snap_dir/bm") &
+    (cmd settings get system screen_brightness 2>/dev/null > "$snap_dir/br") &
+    (cmd settings get secure night_display_activated 2>/dev/null > "$snap_dir/nl") &
+    (cmd settings get secure accessibility_display_daltonizer_enabled 2>/dev/null > "$snap_dir/dal") &
+    wait
+    s_stay=""; s_tout=""; s_bm=""; s_br=""; s_nl=""; s_dal=""; s_wll=""; s_preset=""
+    [ -r "$snap_dir/stay" ] && read -r s_stay < "$snap_dir/stay"; [ "$s_stay" = "null" ] || [ -z "$s_stay" ] && s_stay=0
+    [ -r "$snap_dir/tout" ] && read -r s_tout < "$snap_dir/tout"; [ "$s_tout" = "null" ] || [ -z "$s_tout" ] && s_tout=60000
+    [ -r "$snap_dir/bm" ] && read -r s_bm < "$snap_dir/bm"; [ "$s_bm" = "null" ] || [ -z "$s_bm" ] && s_bm=1
+    [ -r "$snap_dir/br" ] && read -r s_br < "$snap_dir/br"; [ "$s_br" = "null" ] || [ -z "$s_br" ] && s_br=128
+    [ -r "$snap_dir/nl" ] && read -r s_nl < "$snap_dir/nl"; [ "$s_nl" = "null" ] || [ -z "$s_nl" ] && s_nl=0
+    [ -r "$snap_dir/dal" ] && read -r s_dal < "$snap_dir/dal"; [ "$s_dal" = "null" ] || [ -z "$s_dal" ] && s_dal=0
+    [ -r "$WIFI_LL_FLAG" ] && read -r s_wll < "$WIFI_LL_FLAG"; [ -z "$s_wll" ] && s_wll=0
+    [ -r "$PRESET_FILE" ] && read -r s_preset < "$PRESET_FILE"; [ -z "$s_preset" ] && s_preset=travel
     cat > "$PRE_APPLY_SNAP" <<EOF
 S_STAY=$s_stay
 S_TOUT=$s_tout
@@ -796,24 +818,38 @@ EOF
       stream) soc_stream_only || apply_ok=0 ;;
       *) soc_eco_only || apply_ok=0 ;;
     esac
-    [ "$p_wll" = "1" ] && wifi_low_latency_on || wifi_low_latency_off
-    settings put global stay_on_while_plugged_in "$p_stay"
-    settings put system screen_off_timeout "$p_tout"
+
+    # Apply Android settings, Wi-Fi LL, and DPI only when changed — in parallel for fast switching
+    if [ "$s_wll" != "$p_wll" ]; then
+      ( [ "$p_wll" = "1" ] && wifi_low_latency_on || wifi_low_latency_off ) &
+    fi
+    [ "$s_stay" != "$p_stay" ] && (cmd settings put global stay_on_while_plugged_in "$p_stay" >/dev/null 2>&1) &
+    [ "$s_tout" != "$p_tout" ] && (cmd settings put system screen_off_timeout "$p_tout" >/dev/null 2>&1) &
     if [ "$p_autob" = "1" ]; then
-      settings put system screen_brightness_mode 1
+      [ "$s_bm" != "1" ] && (cmd settings put system screen_brightness_mode 1 >/dev/null 2>&1) &
     else
-      settings put system screen_brightness_mode 0
-      settings put system screen_brightness "$p_bright"
+      [ "$s_bm" != "0" ] && (cmd settings put system screen_brightness_mode 0 >/dev/null 2>&1) &
+      [ "$s_br" != "$p_bright" ] && (cmd settings put system screen_brightness "$p_bright" >/dev/null 2>&1) &
     fi
-    settings put secure night_display_activated "$p_night"
-    settings put secure night_display_color_temperature "$p_ntemp"
-    if [ "$p_gray" = "1" ]; then
-      settings put secure accessibility_display_daltonizer 0
-      settings put secure accessibility_display_daltonizer_enabled 1
-    else
-      settings put secure accessibility_display_daltonizer_enabled 0
+    if [ "$s_nl" != "$p_night" ]; then
+      (cmd settings put secure night_display_activated "$p_night" >/dev/null 2>&1) &
     fi
-    [ "$p_dpi" = "240" ] && wm density 240 2>/dev/null || wm density reset 2>/dev/null
+    if [ "$p_night" = "1" ]; then
+      (cmd settings put secure night_display_color_temperature "$p_ntemp" >/dev/null 2>&1) &
+    fi
+    if [ "$s_dal" != "$p_gray" ]; then
+      if [ "$p_gray" = "1" ]; then
+        (cmd settings put secure accessibility_display_daltonizer 0 >/dev/null 2>&1; cmd settings put secure accessibility_display_daltonizer_enabled 1 >/dev/null 2>&1) &
+      else
+        (cmd settings put secure accessibility_display_daltonizer_enabled 0 >/dev/null 2>&1) &
+      fi
+    fi
+    cur_dpi=$(cat "$TOOL_DIR/dpi_state" 2>/dev/null | tr -d '\r\n')
+    [ -z "$cur_dpi" ] && cur_dpi=280
+    want_dpi=280; [ "$p_dpi" = "240" ] && want_dpi=240
+    if [ "$cur_dpi" != "$want_dpi" ]; then
+      ( [ "$want_dpi" = "240" ] && wm density 240 >/dev/null 2>&1 || wm density reset >/dev/null 2>&1; echo "$want_dpi" > "$TOOL_DIR/dpi_state" ) &
+    fi
 
     if [ "$p_bypass" = "1" ]; then
       set_charge_gaming_bypass "$p_spd" "$p_hold" || apply_ok=0
@@ -823,6 +859,7 @@ EOF
     else
       set_charge_off "$p_spd" "$p_hold" || apply_ok=0
     fi
+    wait
 
     if [ -s "$VERIFY_ERR_FILE" ] || [ "$apply_ok" = "0" ]; then
       # Atomic rollback
@@ -1014,9 +1051,11 @@ EOF
     capture_baseline
     if [ "$2" = "240" ]; then
       wm density 240 2>/dev/null
+      echo "240" > "$TOOL_DIR/dpi_state"
       echo "DPI=240"
     else
       wm density reset 2>/dev/null
+      echo "280" > "$TOOL_DIR/dpi_state"
       echo "DPI=280"
     fi
     ;;
@@ -1075,48 +1114,48 @@ EOF
     [ -f "$CONF" ] && . "$CONF"
     telem_ok=1
     check_telemetry_sanity || telem_ok=0
-    cap=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null | tr -d ' \r\n')
-    vbat=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null | tr -d ' \r\n')
-    ibat=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null | tr -d ' \r\n')
-    vbus=$(cat /sys/class/power_supply/mtk-master-charger/voltage_now 2>/dev/null | tr -d ' \r\n')
-    temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null | tr -d ' \r\n')
+    ibat=""; vbus=""
+    read -r ibat < /sys/class/power_supply/battery/current_now 2>/dev/null
+    read -r vbus < /sys/class/power_supply/mtk-master-charger/voltage_now 2>/dev/null
     is_int "$cap" || cap=-1
     is_int "$vbat" || vbat=0
     is_int "$ibat" || ibat=0
     is_int "$vbus" || vbus=0
     is_int "$temp" || temp=-9999
 
-    master_ua=$(cat /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null)
-    input_ua=$(cat /sys/class/power_supply/mtk-master-charger/input_current_limit 2>/dev/null)
+    master_ua=""; input_ua=""
+    read -r master_ua < /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+    read -r input_ua < /sys/class/power_supply/mtk-master-charger/input_current_limit 2>/dev/null
     is_int "$master_ua" || master_ua=0
     is_int "$input_ua" || input_ua=0
     master_ma=$(( master_ua / 1000 ))
     input_ma=$(( input_ua / 1000 ))
 
-    usb_drops=$(cat "$USB_DROPS_FILE" 2>/dev/null)
+    usb_drops=""; usb_last_drop=""; ap_mc=""
+    [ -r "$USB_DROPS_FILE" ] && read -r usb_drops < "$USB_DROPS_FILE"
     is_int "$usb_drops" || usb_drops=0
-    usb_last_drop=$(head -n 1 "$USB_LAST_DROP_FILE" 2>/dev/null | tr -d '\r\n')
-    ap_mc=$(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null)
+    [ -r "$USB_LAST_DROP_FILE" ] && read -r usb_last_drop < "$USB_LAST_DROP_FILE"
+    [ -r /sys/class/thermal/thermal_zone11/temp ] && read -r ap_mc < /sys/class/thermal/thermal_zone11/temp
     is_int "$ap_mc" || ap_mc=0
     ap_temp_d=$((ap_mc / 100))
 
-    abcct_hdr=$(head -n 1 /proc/driver/thermal/clabcct 2>/dev/null)
-    abcct_lim=$(echo "$abcct_hdr" | awk '{print $1}')
-    abcct_min=$(echo "$abcct_hdr" | awk '{print $7}')
+    abcct_lim=""; abcct_min=""
+    [ -r /proc/driver/thermal/clabcct ] && read -r abcct_lim _ _ _ _ _ abcct_min _ < /proc/driver/thermal/clabcct
     is_int "$abcct_lim" || abcct_lim=2000
     is_int "$abcct_min" || abcct_min=0
 
-    wifi_ll=$(cat "$WIFI_LL_FLAG" 2>/dev/null)
+    wifi_ll=""; hold_on=""; cmd=""; usb_on=""; pd_type=""; gpu_b=""; c0_min_now=""
+    [ -r "$WIFI_LL_FLAG" ] && read -r wifi_ll < "$WIFI_LL_FLAG"
     is_int "$wifi_ll" || wifi_ll=0
-    hold_on=$(cat "$HOLD_FLAG" 2>/dev/null)
+    [ -r "$HOLD_FLAG" ] && read -r hold_on < "$HOLD_FLAG"
     is_int "$hold_on" || hold_on=0
-    cmd=$(cat "$CMD_NODE" 2>/dev/null)
-    usb_on=$(cat /sys/class/power_supply/charger/online 2>/dev/null)
+    [ -r "$CMD_NODE" ] && read -r cmd < "$CMD_NODE"
+    [ -r /sys/class/power_supply/charger/online ] && read -r usb_on < /sys/class/power_supply/charger/online
     is_int "$usb_on" || usb_on=0
-    pd_type=$(cat /sys/devices/platform/charger/pd_type 2>/dev/null)
-    gpu_b=$(cat /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null)
+    [ -r /sys/devices/platform/charger/pd_type ] && read -r pd_type < /sys/devices/platform/charger/pd_type
+    [ -r /sys/module/ged/parameters/boost_gpu_enable ] && read -r gpu_b < /sys/module/ged/parameters/boost_gpu_enable
     is_int "$gpu_b" || gpu_b=0
-    c0_min_now=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo 500000)
+    [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq ] && read -r c0_min_now < /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq
     is_int "$c0_min_now" || c0_min_now=500000
     if [ "$gpu_b" = "1" ]; then
       perf_mode="boost"
@@ -1136,8 +1175,9 @@ EOF
     [ "$THERM_STEP" = "1" ] && auto_tag="${auto_tag:+${auto_tag},}THERM_STEP"
     adb_port=$(getprop service.adb.tcp.port 2>/dev/null)
     wifi_ip=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')
-    preset=$(cat "$PRESET_FILE" 2>/dev/null)
-    pid=$(cat "$PIDFILE" 2>/dev/null)
+    preset=""; pid=""
+    [ -r "$PRESET_FILE" ] && read -r preset < "$PRESET_FILE"
+    [ -r "$PIDFILE" ] && read -r pid < "$PIDFILE"
     alive=0
     [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && alive=1
     hb_age=$(get_hb_age)
@@ -1146,21 +1186,28 @@ EOF
     if [ "$ENABLED" = "1" ] || [ "$BYPASS_FORCE" = "1" ]; then
       if [ "$alive" = "0" ] || [ "$hb_age" -gt 45 ] 2>/dev/null; then
         ensure_daemon
-        pid=$(cat "$PIDFILE" 2>/dev/null)
+        pid=""
+        [ -r "$PIDFILE" ] && read -r pid < "$PIDFILE"
         [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && alive=1
         hb_age=$(get_hb_age)
       fi
     fi
 
-    verify_err=$(head -n 1 "$VERIFY_ERR_FILE" 2>/dev/null | tr -d '\r\n')
+    verify_err=""
+    [ -r "$VERIFY_ERR_FILE" ] && read -r verify_err < "$VERIFY_ERR_FILE"
     verify_ok=1
     [ -n "$verify_err" ] && verify_ok=0
     compat_lvl=$(get_compat_level)
     conflicts=$(get_conflicts)
     baseline_ok=0
     [ -s "$BASELINE_FILE" ] && baseline_ok=1
-    dev_model=$(getprop ro.product.model 2>/dev/null)
-    fw_id=$(getprop ro.build.display.id 2>/dev/null)
+    if [ ! -s "$TOOL_DIR/device_id.cache" ]; then
+      printf "DEV_MODEL='%s'\nFW_ID='%s'\n" "$(getprop ro.product.model 2>/dev/null | tr -d "'")" "$(getprop ro.build.display.id 2>/dev/null | tr -d "'")" > "$TOOL_DIR/device_id.cache"
+    fi
+    DEV_MODEL=""; FW_ID=""
+    . "$TOOL_DIR/device_id.cache" 2>/dev/null
+    dev_model="$DEV_MODEL"
+    fw_id="$FW_ID"
     DOCK_ENABLED=0; DOCK_ROLE="monitor"; DOCK_AUTO_USB=0
     [ -f "$DOCK_CONF" ] && . "$DOCK_CONF"
     ACTIVE_PRIO=50; ACTIVE_SOURCE="user"

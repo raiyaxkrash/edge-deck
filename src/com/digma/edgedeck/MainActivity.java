@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private volatile String pendingLaunchTab = "";
     private volatile SafetyManager.SafetyReport lastSafetyReport =
             SafetyManager.evaluate(null);
+    private volatile long lastStatusTsMs = 0L;
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private volatile boolean benchRunning = false;
     private EdgePlatform edgePlatform;
@@ -323,6 +324,7 @@ public class MainActivity extends Activity {
             }
             SafetyManager.SafetyReport rep = evaluateSafetyFromJson(obj);
             lastSafetyReport = rep;
+            if (r.ok()) lastStatusTsMs = System.currentTimeMillis();
             obj.put("safety_level", rep.level);
             obj.put("safe_fallback", rep.safeFallback ? 1 : 0);
             obj.put("telemetry_valid", rep.telemetryValid ? 1 : 0);
@@ -597,7 +599,9 @@ public class MainActivity extends Activity {
     }
 
     private String applyProfileAtomic(ProfileEngine.Profile p, String source) {
-        fetchJsonStatus(null);
+        if (lastStatusTsMs == 0L || (System.currentTimeMillis() - lastStatusTsMs) > 8000L) {
+            fetchJsonStatus(null);
+        }
         SafetyManager.ActionDecision dec = ProfileEngine.checkSafety(lastSafetyReport, p);
         if (!dec.allowed) {
             return fetchJsonStatus(dec.reason);
@@ -612,7 +616,6 @@ public class MainActivity extends Activity {
             return fetchJsonStatus("Атомарный откат профиля («" + p.name + "»): ошибка записи HAL");
         }
         AudioDspService.apply(MainActivity.this, p.audioProfile);
-        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
         refreshQuickTiles();
         return fetchJsonStatus();
     }
