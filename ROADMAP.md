@@ -11,8 +11,8 @@
 | Фаза | Версия | Название | Статус | Зависимости |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | `4.0.0` | Repository Audit & Documentation Baseline | **DONE** | — |
-| **Phase 1** | `4.1.0` | Safety & Reliability Update | **IN PROGRESS** | Phase 0 |
-| **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **PLANNED** | Phase 1 |
+| **Phase 1** | `4.1.0` | Safety & Reliability Update | **DONE** | Phase 0 |
+| **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **NEXT** | Phase 1 |
 | **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **PLANNED** | Phase 1, 2 |
 | **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **PLANNED** | Phase 1, 2, 3 |
 | **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **PLANNED** | Phase 1–4 |
@@ -39,20 +39,20 @@
 
 ---
 
-## Phase 1 — Edge Deck 4.1: Safety Update (`IN PROGRESS`)
+## Phase 1 — Edge Deck 4.1: Safety Update (`DONE`)
 
 **Цель:** исключить тихие отказы, гарантировать приоритет аппаратной термозащиты, обеспечить безопасную деградацию и полную обратимость.
 
 **Задачи:**
-- [ ] Централизованный `SafetyManager` (Java + shell/HAL) с проверкой достоверности датчиков (температура, заряд, напряжение) и переводом в `SAFE_FALLBACK` при сбоях телеметрии.
-- [ ] Read-after-write верификация критических записей (`current_cmd`, зарядные токи, CPU/GPU, `clabcct`, display settings).
-- [ ] Снятие снимка оригинальных системных параметров (`stock_baseline.conf`) перед первым изменением и точный откат по снимку.
-- [ ] Watchdog состояния демона (`daemon_heartbeat`, проверка stale PID) и детектор конфликтующих приложений/Magisk-модулей/DuraSpeed.
-- [ ] Проверка совместимости устройства и прошивки (таблица capabilities вместо слепых записей).
-- [ ] Защита `RootShell` (реальный таймаут в persistent-сессии), `WebView` (`AllowFileAccess=false`, origin guard), `MainActivity` Intent-фильтров, `EdgeBridge` и CLI (`ping` flag guard, JSON escaping).
-- [ ] Оптимизация `TileService` на `json-fast` + индикация `SAFE_FALLBACK` / конфликтов в UI.
-- [ ] Шаблон Magisk-модуля (`magisk-module/`) с безопасным `uninstall.sh` и скриптом упаковки.
-- [ ] Автотесты Java бизнес-логики (Mock HAL, парсинг, валидация, fail-safe) + GitHub Actions CI.
+- [x] Централизованный `SafetyManager` (Java + shell/HAL) с проверкой достоверности датчиков (температура, заряд, напряжение) и переводом в `SAFE_FALLBACK` при сбоях телеметрии.
+- [x] Read-after-write верификация критических записей (`current_cmd`, зарядные токи, CPU/GPU, `clabcct`, display settings).
+- [x] Снятие снимка оригинальных системных параметров (`stock_baseline.conf`) перед первым изменением и точный откат по снимку.
+- [x] Watchdog состояния демона (`daemon_heartbeat`, проверка stale PID) и детектор конфликтующих приложений/Magisk-модулей/DuraSpeed.
+- [x] Проверка совместимости устройства и прошивки (таблица capabilities вместо слепых записей).
+- [x] Защита `RootShell` (реальный таймаут в persistent-сессии), `WebView` (`AllowFileAccess=false`, origin guard), `MainActivity` Intent-фильтров, `EdgeBridge` и CLI (`ping` flag guard, JSON escaping).
+- [x] Оптимизация `TileService` на `json-fast` + индикация `SAFE_FALLBACK` / конфликтов в UI.
+- [x] Шаблон Magisk-модуля (`magisk-module/`) с безопасным `uninstall.sh` и скриптом упаковки.
+- [x] Автотесты Java бизнес-логики (Mock HAL, парсинг, валидация, fail-safe) + GitHub Actions CI.
 
 **Критерии готовности Phase 1:**
 - При недоступных/невалидных датчиках опасные операции (bypass, limit hold, boost) блокируются с возвратом контроллера в `0 0`.
