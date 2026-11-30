@@ -300,6 +300,18 @@ wifi_low_latency_off() {
 
 apply_charge_speed() {
   spd="${1:-fast}"
+  usb_on=$(cat /sys/class/power_supply/charger/online 2>/dev/null | tr -d ' \r\n')
+  if [ "$usb_on" != "1" ]; then
+    # MTK master/slave charger ICs reset current_max when VBUS is absent; defer verification until USB is attached
+    if [ "$spd" = "gentle" ]; then
+      printf "1500000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+      printf "500000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+    else
+      printf "3000000\n" > /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 2>/dev/null
+      printf "2200000\n" > /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 2>/dev/null
+    fi
+    return 0
+  fi
   if [ "$spd" = "gentle" ]; then
     write_and_verify /sys/class/power_supply/mtk-master-charger/constant_charge_current_max 1500000 "master_chg"
     write_and_verify /sys/class/power_supply/mtk-slave-charger/constant_charge_current_max 500000 "slave_chg"
@@ -1296,6 +1308,147 @@ EOF
       "$ram_tot" "$ram_avl" "${z_orig:-0}" "${z_comp:-0}" "$z_disk_mb" \
       "$t_cpu" "$t_pmic" "$t_bat" "$t_ap" "$t_wifi" "$(json_escape "${load1:-0}")" \
       "${w_rssi:-0}" "${w_link:-0}" "${w_freq:-0}" "${w_loss:-0}" "$procs_json"
+    ;;
+  stream-probe)
+    # Optional args: $2=targetIp (or auto wlan0 gw), $3=gfxPkg (or auto Artemis/fg)
+    w_stat=$(cmd wifi status 2>/dev/null)
+    w_info=$(echo "$w_stat" | grep -m1 "WifiInfo:")
+    w_ssid=$(echo "$w_info" | sed -n 's/.*SSID: *"\([^"]*\)".*/\1/p')
+    w_std=$(echo "$w_info" | sed -n 's/.*Wi-Fi standard: *\([0-9]*\).*/\1/p')
+    w_rssi=$(echo "$w_info" | sed -n 's/.*RSSI: *\([-0-9]*\).*/\1/p')
+    w_link=$(echo "$w_info" | sed -n 's/.*Link speed: *\([0-9]*\)Mbps.*/\1/p')
+    w_txmax=$(echo "$w_info" | sed -n 's/.*Max Supported Tx Link speed: *\([0-9]*\)Mbps.*/\1/p')
+    w_rx=$(echo "$w_info" | sed -n 's/.*Rx Link speed: *\([0-9]*\)Mbps.*/\1/p')
+    w_freq=$(echo "$w_info" | sed -n 's/.*Frequency: *\([0-9]*\)MHz.*/\1/p')
+    w_txok=$(echo "$w_stat" | awk '/successfulTxPackets:/{print $2+0; exit}')
+    w_txret=$(echo "$w_stat" | awk '/retriedTxPackets:/{print $2+0; exit}')
+    w_txlost=$(echo "$w_stat" | awk '/lostTxPackets:/{print $2+0; exit}')
+    t_wifi_mc=$(cat /sys/class/thermal/thermal_zone29/temp 2>/dev/null || echo 0)
+    t_wifi_d=$(( t_wifi_mc / 100 ))
+    wifi_ll=$(cat "$WIFI_LL_FLAG" 2>/dev/null || echo 0)
+    dura=$(settings get system dura_speed_enabled 2>/dev/null)
+    [ "$dura" = "1" ] && dura_on=true || dura_on=false
+
+    target="$2"
+    case "$target" in -*) target="" ;; esac
+    if [ -z "$target" ]; then
+      target=$(ip route show table all 2>/dev/null | awk '/default via .* dev wlan0/{print $3; exit}')
+      [ -z "$target" ] && target=$(ip route 2>/dev/null | awk '/default via /{print $3; exit}')
+    fi
+
+    p_min="null"; p_avg="null"; p_max="null"; p_jit="null"; p_loss="null"
+    if [ -n "$target" ]; then
+      p_out=$(ping -c 8 -i 0.2 -W 1 "$target" 2>/dev/null)
+      ploss=$(echo "$p_out" | sed -n 's/.* \([0-9.]*\)% packet loss.*/\1/p')
+      rtt=$(echo "$p_out" | awk -F' = ' '/rtt|round-trip/{print $2}' | awk '{print $1}')
+      if [ -n "$ploss" ]; then p_loss="$ploss"; fi
+      if [ -n "$rtt" ]; then
+        p_min=$(echo "$rtt" | cut -d/ -f1)
+        p_avg=$(echo "$rtt" | cut -d/ -f2)
+        p_max=$(echo "$rtt" | cut -d/ -f3)
+        p_jit=$(echo "$rtt" | cut -d/ -f4)
+        printf "%s|%s|%s|%s\n" "$(date +%s 2>/dev/null || echo 0)" "$p_avg" "$p_jit" "${p_loss:-0}" > "$LAST_PING_FILE"
+      fi
+    fi
+
+    codecs_json=$(dumpsys media.metrics 2>/dev/null | grep "android.media.mediacodec.mode=video" | tail -n 3 | awk '
+      function ext(line, key,    s, i, c) {
+        i = index(line, key "=")
+        if (i == 0) return ""
+        s = substr(line, i + length(key) + 1)
+        sub(/[,)].*/, "", s)
+        gsub(/["\\]/, "", s)
+        return s
+      }
+      {
+        c = ext($0, "android.media.mediacodec.codec")
+        if (c == "") next
+        m = ext($0, "android.media.mediacodec.mime")
+        w = ext($0, "android.media.mediacodec.width") + 0
+        h = ext($0, "android.media.mediacodec.height") + 0
+        la = ext($0, "android.media.mediacodec.latency.avg") + 0
+        lmin = ext($0, "android.media.mediacodec.latency.min") + 0
+        lmax = ext($0, "android.media.mediacodec.latency.max") + 0
+        fn = ext($0, "android.media.mediacodec.latency.n") + 0
+        llon = ext($0, "android.media.mediacodec.low-latency.on") + 0
+        dur = ext($0, "android.media.mediacodec.playback-duration-sec") + 0
+        n++
+        items[n] = sprintf("{\"codec\":\"%s\",\"mime\":\"%s\",\"width\":%d,\"height\":%d,\"latAvgMs\":%.2f,\"latMinMs\":%.2f,\"latMaxMs\":%.2f,\"frames\":%d,\"lowLatencyOn\":%s,\"durationSec\":%d}", c, m, w, h, la/1000.0, lmin/1000.0, lmax/1000.0, fn, (llon>0?"true":"false"), dur)
+      }
+      END {
+        printf "["
+        for (i=n; i>=1; i--) printf "%s%s", items[i], (i>1?",":"")
+        printf "]"
+      }')
+    [ -z "$codecs_json" ] && codecs_json="[]"
+
+    g_pkg="$3"
+    [ -z "$g_pkg" ] && g_pkg=$(pidof com.limelight.noir >/dev/null 2>&1 && echo "com.limelight.noir" || echo "")
+    [ -z "$g_pkg" ] && g_pkg=$(pidof com.limelight >/dev/null 2>&1 && echo "com.limelight" || echo "")
+    gfx_json="null"
+    if [ -n "$g_pkg" ]; then
+      gx=$(dumpsys gfxinfo "$g_pkg" 2>/dev/null)
+      gtot=$(echo "$gx" | awk '/Total frames rendered:/{print $4+0; exit}')
+      if [ -n "$gtot" ] && [ "$gtot" -gt 0 ] 2>/dev/null; then
+        gjank=$(echo "$gx" | awk '/Janky frames:/{print $3+0; exit}')
+        gjpct=$(echo "$gx" | sed -n 's/.*Janky frames:.*(\([0-9.]*\)%.*/\1/p' | head -n 1)
+        gp50=$(echo "$gx" | awk '/50th percentile:/{gsub(/ms/,"",$3); print $3+0; exit}')
+        gp90=$(echo "$gx" | awk '/90th percentile:/{gsub(/ms/,"",$3); print $3+0; exit}')
+        gp95=$(echo "$gx" | awk '/95th percentile:/{gsub(/ms/,"",$3); print $3+0; exit}')
+        gp99=$(echo "$gx" | awk '/99th percentile:/{gsub(/ms/,"",$3); print $3+0; exit}')
+        gvs=$(echo "$gx" | awk '/Number Missed Vsync:/{print $4+0; exit}')
+        gfx_json=$(printf '{"pkg":"%s","totalFrames":%s,"jankyFrames":%s,"jankyPct":%s,"p50Ms":%s,"p90Ms":%s,"p95Ms":%s,"p99Ms":%s,"missedVsync":%s}' \
+          "$(json_escape "$g_pkg")" "${gtot:-0}" "${gjank:-0}" "${gjpct:-0}" "${gp50:-null}" "${gp90:-null}" "${gp95:-null}" "${gp99:-null}" "${gvs:-0}")
+      fi
+    fi
+
+    now_ep=$(date +%s 2>/dev/null || echo 0)
+    printf '{"ts":%s,"targetIp":"%s","ssid":"%s","wifiStd":%s,"rssi":%s,"freqMhz":%s,"linkMbps":%s,"txMaxMbps":%s,"rxMbps":%s,"txPackets":%s,"txRetried":%s,"txLost":%s,"wifiTempDeciC":%s,"wifiLl":%s,"duraspeedOn":%s,"pingMinMs":%s,"pingAvgMs":%s,"pingMaxMs":%s,"jitterMs":%s,"lossPct":%s,"codecs":%s,"gfx":%s}\n' \
+      "$now_ep" "$(json_escape "${target:-}")" "$(json_escape "${w_ssid:-}")" "${w_std:-0}" "${w_rssi:--999}" "${w_freq:-0}" \
+      "${w_link:-0}" "${w_txmax:-0}" "${w_rx:-0}" "${w_txok:-0}" "${w_txret:-0}" "${w_txlost:-0}" \
+      "${t_wifi_d:-0}" "$([ "$wifi_ll" = "1" ] && echo true || echo false)" "$dura_on" \
+      "$p_min" "$p_avg" "$p_max" "$p_jit" "$p_loss" "$codecs_json" "$gfx_json"
+    ;;
+  overlay-tick)
+    c_line=$(awk '/^cpu / { a=$2+$3+$4+$7+$8; t=a+$5+$6; print a, t; exit }' /proc/stat 2>/dev/null)
+    c_act=${c_line%% *}; c_tot=${c_line##* }
+    c6=$(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq 2>/dev/null || echo 0)
+    gpu_b=$(cat /sys/kernel/ged/hal/gpu_utilization 2>/dev/null | awk '{print $1+0}')
+    gpu_k=$(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null | awk '{print $2+0}')
+    t_bat_d=$(( $(cat /sys/class/thermal/thermal_zone10/temp 2>/dev/null || echo 0) / 100 ))
+    t_ap_d=$(( $(cat /sys/class/thermal/thermal_zone11/temp 2>/dev/null || echo 0) / 100 ))
+    vbat=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null || echo 0)
+    ibat=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null || echo 0)
+    w_info=$(cmd wifi status 2>/dev/null | grep -m1 "WifiInfo:")
+    w_rssi=$(echo "$w_info" | sed -n 's/.*RSSI: *\([-0-9]*\).*/\1/p')
+    w_freq=$(echo "$w_info" | sed -n 's/.*Frequency: *\([0-9]*\)MHz.*/\1/p')
+    p_ms="na"
+    if [ -f "$LAST_PING_FILE" ]; then
+      IFS='|' read -r p_ts p_avg _ _ < "$LAST_PING_FILE"
+      now_ep=$(date +%s 2>/dev/null || echo 0)
+      [ -n "$p_avg" ] && [ $((now_ep - ${p_ts:-0})) -le 300 ] && p_ms="$p_avg"
+    fi
+    gp50="na"; gjank="na"
+    art_pkg=""
+    pidof com.limelight.noir >/dev/null 2>&1 && art_pkg="com.limelight.noir"
+    [ -z "$art_pkg" ] && pidof com.limelight >/dev/null 2>&1 && art_pkg="com.limelight"
+    if [ -n "$art_pkg" ]; then
+      gx=$(dumpsys gfxinfo "$art_pkg" 2>/dev/null)
+      gp50=$(echo "$gx" | awk '/50th percentile:/{gsub(/ms/,"",$3); print $3; exit}')
+      gjank=$(echo "$gx" | sed -n 's/.*Janky frames:.*(\([0-9.]*\)%.*/\1/p' | head -n 1)
+    fi
+    preset=$(cat "$PRESET_FILE" 2>/dev/null || echo custom)
+    wifi_ll=$(cat "$WIFI_LL_FLAG" 2>/dev/null || echo 0)
+    hold=$(cat "$HOLD_FLAG" 2>/dev/null || echo 0)
+    printf '{"cpu_act":%s,"cpu_tot":%s,"c6_mhz":%s,"gpu_busy":%s,"gpu_mhz":%s,"t_bat_d":%s,"t_ap_d":%s,"vbat_uv":%s,"ibat_ua":%s,"rssi":%s,"freq":%s,"ping_ms":"%s","gfx_p50":"%s","gfx_jank":"%s","preset":"%s","wifi_ll":%s,"hold":%s}\n' \
+      "${c_act:-0}" "${c_tot:-1}" "$((c6/1000))" "${gpu_b:-0}" "$((gpu_k/1000))" \
+      "$t_bat_d" "$t_ap_d" "$vbat" "$ibat" "${w_rssi:--999}" "${w_freq:-0}" \
+      "$(json_escape "${p_ms:-na}")" "$(json_escape "${gp50:-na}")" "$(json_escape "${gjank:-na}")" \
+      "$(json_escape "$preset")" "${wifi_ll:-0}" "${hold:-0}"
+    ;;
+  grant-overlay)
+    appops set com.digma.edgedeck SYSTEM_ALERT_WINDOW allow 2>/dev/null
+    echo "OVERLAY_GRANTED"
     ;;
   status|*)
     ENABLED=0; STOP_PCT=80; RESUME_PCT=70; MAX_TEMP=450; BYPASS_FORCE=0; CHARGE_SPEED=fast; HOLD_MODE=power_path
