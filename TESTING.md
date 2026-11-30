@@ -8,12 +8,10 @@
 
 Расположение: `tests/`
 
-- **Java Unit Tests (`SafetyManagerTest.java`)**:
-  - Проверка оценки достоверности телеметрии (`evaluateTelemetry`: нормальные значения, выход `cap`/`temp_d`/`vbat_uv` за границы, отсутствующие поля -> `SAFE_FALLBACK`).
-  - Проверка термозащитных инвариантов (блокировка `boost`/`hold`/`bypass` при перегреве >= 45 °C или при `SAFE_FALLBACK`).
-  - Проверка валидации параметров (`setChargeLimit`, `setBrightness`, `setNightTemp`, `setDpi`, `setPerfMode`, `pingHost` защита от `-flags` и инъекций).
-  - Проверка парсинга и детектора конфликтов (`conflicts` / `daemon_alive` / stale heartbeat).
-  - Проверка `MockHal` сценариев (имитация отказа записи sysfs -> read-after-write mismatch).
+- **Java Unit Tests (`SafetyManagerTest.java`, `FlightRecorderTest.java`, `SmartCockpitTest.java`)**:
+  - `SafetyManagerTest`: оценка достоверности телеметрии, термозащитные инварианты, валидация параметров и `ping`, детектор конфликтов, `MockHal` отказов sysfs.
+  - `FlightRecorderTest`: разбор CSV-самописца, `min/avg/max`, downsampling, сегментация и сравнение сессий, детектор аномалий, расчёт Battery Lab (включая защиту от битого DT `charge_full_design`), экспорт CSV/JSON.
+  - `SmartCockpitTest`: парсер `MiniJson`, CRUD/клонирование/приоритеты/конфликты/`previewDiff`/`checkSafety` в `ProfileEngine`, оценка 8 триггеров/условий/ночных окон и TSV-компиляция в `AutomationEngine`.
 - **Shell Script Syntax & Sanity Checks**:
   - Проверка синтаксиса `sh -n` для всех скриптов в `scripts/` и `magisk-module/`.
   - Проверка корректности JSON-экранирования.

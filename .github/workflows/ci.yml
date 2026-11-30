@@ -37,10 +37,15 @@ jobs:
           javac --release 11 -encoding UTF-8 -d build/test_classes \
             src/com/digma/edgedeck/SafetyManager.java \
             src/com/digma/edgedeck/FlightRecorder.java \
+            src/com/digma/edgedeck/MiniJson.java \
+            src/com/digma/edgedeck/ProfileEngine.java \
+            src/com/digma/edgedeck/AutomationEngine.java \
             tests/SafetyManagerTest.java \
-            tests/FlightRecorderTest.java
+            tests/FlightRecorderTest.java \
+            tests/SmartCockpitTest.java
           java -cp build/test_classes SafetyManagerTest
           java -cp build/test_classes FlightRecorderTest
+          java -cp build/test_classes SmartCockpitTest
 
       - name: Install Android SDK 34 build-tools
         run: |

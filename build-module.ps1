@@ -22,7 +22,7 @@ exit 1
 [System.IO.File]::WriteAllText("$stage\META-INF\com\google\android\update-binary", ($updater -replace "`r`n","`n"))
 [System.IO.File]::WriteAllText("$stage\META-INF\com\google\android\updater-script", "#MAGISK`n")
 
-$outZip = Join-Path $proj "build\EdgeDeck-Magisk-v4.2.0.zip"
+$outZip = Join-Path $proj "build\EdgeDeck-Magisk-v4.3.0.zip"
 if (Test-Path $outZip) { Remove-Item -Force $outZip }
 $7z = "C:\Program Files\7-Zip\7z.exe"
 if (Test-Path $7z) {

@@ -2,6 +2,16 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [4.3.0] — 2026-11-30 (Smart Cockpit — Phase 3)
+### Added
+- `ProfileEngine.java` + `MiniJson.java`: CRUD профилей M1–M6 и пользовательских профилей, клонирование, JSON-импорт/экспорт, приоритеты и разрешение конфликтов (`user`/`auto`/`safety`), `previewDiff` перед применением, проверка `SafetyManager` перед запуском.
+- Атомарное применение профиля и безопасный откат в `scripts/digma-ctrl` (`apply-profile`, `pre_apply.snap`, авто-откат `ROLLBACK` при ошибке верификации шага) + журнал переключений `profile_history.log` (`profile-history`).
+- `AutomationEngine.java`: модель `TRIGGER → CONDITIONS → ACTIONS` для 8 триггеров (`POWER`, `APP_LAUNCH`, `WIFI_SSID`, `TEMP`, `BATTERY_PCT`, `TIME_OF_DAY`, `BLUETOOTH`, `EXTERNAL_DISPLAY`), разрешение конфликтов по приоритету, dry-run тестирование в UI и компиляция в `rules_eval.tsv` для нулевой JVM-нагрузки в демоне `charge-limit-loop.sh`.
+- **Dock Mode**: ручной/авто по USB переход (`digma-ctrl dock`, `dock_role`: `monitor`/`streaming`/`dashboard`), принудительное поддержание Power-Path, Wi-Fi Low-Latency и блокировка сна.
+- `EdgeNotifyReceiver.java`: внутренний `BroadcastReceiver` для локальных уведомлений автоматизации (`com.digma.edgedeck.AUTO_NOTIFY`).
+- UI-конструктор правил во вкладке **«Авто и DSP»** и редактор профилей + история в **«Пульт»** (`assets/index.html`).
+- Набор автотестов `tests/SmartCockpitTest.java` и интеграция в `run-tests.ps1` и CI.
+
 ## [4.2.0] — 2026-11-30 (Flight Recorder & Battery Lab — Phase 2)
 ### Added
 - `FlightRecorder.java`: парсер кольцевого CSV-журнала, агрегатор `min/avg/max`, downsampling графиков, сегментация и сравнение сессий, детектор аномалий (`OVERHEAT`, `THERMAL_THROTTLE`, `USB_UNEXPECTED_DRAIN`, `PING_SPIKE`), расчёт аналитики Battery Lab и экспорт CSV/JSON.

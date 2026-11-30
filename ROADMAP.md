@@ -13,8 +13,8 @@
 | **Phase 0** | `4.0.0` | Repository Audit & Documentation Baseline | **DONE** | — |
 | **Phase 1** | `4.1.0` | Safety & Reliability Update | **DONE** | Phase 0 |
 | **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **DONE** | Phase 1 |
-| **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **NEXT** | Phase 1, 2 |
-| **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **PLANNED** | Phase 1, 2, 3 |
+| **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **DONE** | Phase 1, 2 |
+| **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **NEXT** | Phase 1, 2, 3 |
 | **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **PLANNED** | Phase 1–4 |
 | **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **PLANNED** | Phase 5 |
 | **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **PLANNED** | Phase 2–6 |
@@ -73,13 +73,13 @@
 
 ---
 
-## Phase 3 — Edge Deck 4.3: Smart Cockpit (`PLANNED`)
+## Phase 3 — Edge Deck 4.3: Smart Cockpit (`DONE`)
 
 **Зависимости:** Phase 1, Phase 2.
 
-- `Profile Engine`: CRUD профилей, клонирование M1–M6, JSON импорт/экспорт, приоритеты, разрешение конфликтов, preview diff перед применением, атомарное применение с автооткатом при ошибке, журнал переключений.
-- `Automation Engine` (`TRIGGER → CONDITIONS → ACTIONS`): питание, foreground app, Wi-Fi SSID/состояние, температура, % батареи, расписание, Bluetooth, внешний дисплей.
-- `Dock Mode`: автоматическая адаптация под стационарный монитор/ПК-дашборд.
+- [x] `Profile Engine`: CRUD профилей, клонирование M1–M6, JSON импорт/экспорт, приоритеты, разрешение конфликтов, preview diff перед применением, атомарное применение с автооткатом при ошибке, журнал переключений.
+- [x] `Automation Engine` (`TRIGGER → CONDITIONS → ACTIONS`): питание, foreground app, Wi-Fi SSID/состояние, температура, % батареи, расписание, Bluetooth, внешний дисплей.
+- [x] `Dock Mode`: автоматическая адаптация под стационарный монитор/ПК-дашборд.
 
 ---
 

@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Фактическая архитектура (`v4.0` → `4.1`)
+## 1. Фактическая архитектура (`v4.0` → `4.3`)
 
 Проект состоит из четырёх слоёв с минимальными системными зависимостями (без Gradle/AndroidX, компиляция через `aapt2` + `javac --release 11` + `d8`):
 
@@ -15,7 +15,9 @@
           | window.EdgeBridge (@JavascriptInterface)
           v
 +---------------------------------------------------------------+
-| Android Shell  MainActivity, SafetyManager, AudioDspService,  |
+| Android Shell  MainActivity, SafetyManager, FlightRecorder,   |
+|                ProfileEngine, AutomationEngine, MiniJson,     |
+|                AudioDspService, EdgeNotifyReceiver,           |
 |                4x TileService, RootShell (persistent su)      |
 +---------------------------------------------------------------+
           | su -> /data/adb/digma-tools/digma-ctrl
