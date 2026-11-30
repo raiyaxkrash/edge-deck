@@ -307,7 +307,7 @@ public final class SafetyManager {
 
     public static boolean isAllowedTab(String tab) {
         return "deck".equals(tab) || "power".equals(tab) || "load".equals(tab)
-                || "audio".equals(tab) || "recorder".equals(tab);
+                || "audio".equals(tab) || "recorder".equals(tab) || "stream".equals(tab);
     }
 
     public static boolean isAllowedTheme(String theme) {

@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -21,6 +22,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import android.util.Base64;
 import java.io.ByteArrayOutputStream;
@@ -29,6 +31,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -45,7 +48,8 @@ public class MainActivity extends Activity {
     private volatile String pendingLaunchTab = "";
     private volatile SafetyManager.SafetyReport lastSafetyReport =
             SafetyManager.evaluate(null);
-    private final ExecutorService executor = Executors.newFixedThreadPool(2);
+    private final ExecutorService executor = Executors.newFixedThreadPool(3);
+    private volatile boolean benchRunning = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -416,6 +420,118 @@ public class MainActivity extends Activity {
         String tsv = AutomationEngine.toTsvRules(list);
         String b64 = Base64.encodeToString(tsv.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
         RootShell.exec("echo " + b64 + " | base64 -d > /data/adb/digma-tools/rules_eval.tsv", 5);
+    }
+
+    private List<StreamLab.ProbeSample> loadStreamSessions() {
+        String raw = readFileUtf8(new File(getFilesDir(), "stream_sessions.json"));
+        if (!raw.isEmpty()) {
+            try { return StreamLab.sessionsFromJson(raw); } catch (Exception ignored) {}
+        }
+        return new ArrayList<>();
+    }
+
+    private void saveStreamSessions(List<StreamLab.ProbeSample> list) {
+        while (list.size() > 30) list.remove(0);
+        writeFileUtf8(new File(getFilesDir(), "stream_sessions.json"), StreamLab.sessionsToJson(list));
+    }
+
+    private List<BenchmarkLab.BenchRun> loadBenchRuns() {
+        String raw = readFileUtf8(new File(getFilesDir(), "bench_runs.json"));
+        if (!raw.isEmpty()) {
+            try { return BenchmarkLab.runsFromJson(raw); } catch (Exception ignored) {}
+        }
+        return new ArrayList<>();
+    }
+
+    private void saveBenchRuns(List<BenchmarkLab.BenchRun> list) {
+        while (list.size() > 20) list.remove(0);
+        writeFileUtf8(new File(getFilesDir(), "bench_runs.json"), BenchmarkLab.runsToJson(list));
+    }
+
+    private static Double optJsonDouble(JSONObject o, String k) {
+        if (o == null || o.isNull(k)) return null;
+        double d = o.optDouble(k, Double.NaN);
+        return Double.isNaN(d) ? null : d;
+    }
+
+    private String runStreamProbeSync(String targetIp, boolean saveSession, String modeTag) {
+        String cleanIp = SafetyManager.sanitizePingHost(targetIp);
+        RootShell.Result r = RootShell.exec(CTRL + " stream-probe" + (cleanIp.isEmpty() ? "" : (" " + cleanIp)), 12);
+        StreamLab.ProbeSample cur = null;
+        List<StreamLab.CodecStat> codecs = new ArrayList<>();
+        StreamLab.GfxStat gfx = null;
+        try {
+            if (r.ok() && r.stdout.startsWith("{")) {
+                JSONObject o = new JSONObject(r.stdout);
+                cur = new StreamLab.ProbeSample();
+                cur.tsEpoch = o.optLong("ts", System.currentTimeMillis() / 1000L);
+                cur.targetIp = o.optString("targetIp", "");
+                cur.ssid = o.optString("ssid", "");
+                cur.wifiStd = o.optInt("wifiStd", 0);
+                int rssi = o.optInt("rssi", -999);
+                cur.rssiDbm = (rssi > -150 && rssi < 0) ? rssi : null;
+                cur.freqMhz = o.optInt("freqMhz", 0);
+                int link = o.optInt("linkMbps", 0);
+                cur.linkMbps = link > 0 ? link : null;
+                int txm = o.optInt("txMaxMbps", 0);
+                cur.txMaxMbps = txm > 0 ? txm : null;
+                int rxm = o.optInt("rxMbps", 0);
+                cur.rxMbps = rxm > 0 ? rxm : null;
+                cur.txPackets = o.optLong("txPackets", 0);
+                cur.txRetried = o.optLong("txRetried", 0);
+                cur.txLost = o.optLong("txLost", 0);
+                cur.wifiTempDeciC = o.optInt("wifiTempDeciC", 0);
+                cur.wifiLl = o.optBoolean("wifiLl", false);
+                cur.duraspeedOn = o.optBoolean("duraspeedOn", false);
+                cur.modeTag = ("stock".equals(modeTag) || "ll".equals(modeTag)) ? modeTag : (cur.wifiLl ? "ll" : "stock");
+                cur.pingMinMs = optJsonDouble(o, "pingMinMs");
+                cur.pingAvgMs = optJsonDouble(o, "pingAvgMs");
+                cur.pingMaxMs = optJsonDouble(o, "pingMaxMs");
+                cur.jitterMs = optJsonDouble(o, "jitterMs");
+                cur.lossPct = optJsonDouble(o, "lossPct");
+                StreamLab.resolveBandAndChannel(cur);
+
+                JSONArray cArr = o.optJSONArray("codecs");
+                if (cArr != null) {
+                    for (int i = 0; i < cArr.length(); i++) {
+                        JSONObject co = cArr.optJSONObject(i);
+                        if (co == null) continue;
+                        StreamLab.CodecStat cs = new StreamLab.CodecStat();
+                        cs.codec = co.optString("codec", "");
+                        cs.mime = co.optString("mime", "");
+                        cs.width = co.optInt("width", 0);
+                        cs.height = co.optInt("height", 0);
+                        cs.latAvgMs = co.optDouble("latAvgMs", 0);
+                        cs.latMinMs = co.optDouble("latMinMs", 0);
+                        cs.latMaxMs = co.optDouble("latMaxMs", 0);
+                        cs.frames = co.optLong("frames", 0);
+                        cs.lowLatencyOn = co.optBoolean("lowLatencyOn", false);
+                        cs.durationSec = co.optInt("durationSec", 0);
+                        codecs.add(cs);
+                    }
+                }
+                JSONObject go = o.optJSONObject("gfx");
+                if (go != null) {
+                    gfx = new StreamLab.GfxStat();
+                    gfx.pkg = go.optString("pkg", "");
+                    gfx.totalFrames = go.optInt("totalFrames", 0);
+                    gfx.jankyFrames = go.optInt("jankyFrames", 0);
+                    gfx.jankyPct = go.optDouble("jankyPct", 0);
+                    gfx.p50Ms = go.isNull("p50Ms") ? null : go.optInt("p50Ms");
+                    gfx.p90Ms = go.isNull("p90Ms") ? null : go.optInt("p90Ms");
+                    gfx.p95Ms = go.isNull("p95Ms") ? null : go.optInt("p95Ms");
+                    gfx.p99Ms = go.isNull("p99Ms") ? null : go.optInt("p99Ms");
+                    gfx.missedVsync = go.optInt("missedVsync", 0);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        List<StreamLab.ProbeSample> history = loadStreamSessions();
+        if (saveSession && cur != null && cur.rssiDbm != null) {
+            history.add(cur);
+            saveStreamSessions(history);
+        }
+        return StreamLab.buildUiBundleJson(cur, codecs, gfx, history);
     }
 
     private ProfileEngine.CurrentState readCurrentStateFromObj(JSONObject obj) {
@@ -1107,6 +1223,204 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean openYouTube() {
             return launchFirstAvailable(new String[] { "InfinityLoop1309.NewPipeEnhanced", "app.morphe.android.youtube", "com.google.android.youtube" });
+        }
+
+        @JavascriptInterface
+        public void runStreamProbe(String targetIp, boolean saveSession, String modeTag, String callback) {
+            executor.execute(() -> dispatchJs(callback, runStreamProbeSync(targetIp, saveSession, modeTag)));
+        }
+
+        @JavascriptInterface
+        public void getStreamHistory(String callback) {
+            executor.execute(() -> {
+                List<StreamLab.ProbeSample> history = loadStreamSessions();
+                StreamLab.ProbeSample last = history.isEmpty() ? null : history.get(history.size() - 1);
+                dispatchJs(callback, StreamLab.buildUiBundleJson(last, new ArrayList<>(), null, history));
+            });
+        }
+
+        @JavascriptInterface
+        public void clearStreamHistory(String callback) {
+            executor.execute(() -> {
+                List<StreamLab.ProbeSample> empty = new ArrayList<>();
+                saveStreamSessions(empty);
+                dispatchJs(callback, StreamLab.buildUiBundleJson(null, new ArrayList<>(), null, empty));
+            });
+        }
+
+        @JavascriptInterface
+        public void getOverlayConfig(String callback) {
+            dispatchJs(callback, PerfOverlayService.getConfigJson(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public void grantOverlayPermission(String callback) {
+            executor.execute(() -> {
+                RootShell.exec(CTRL + " grant-overlay", 6);
+                try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+                dispatchJs(callback, PerfOverlayService.getConfigJson(MainActivity.this));
+            });
+        }
+
+        @JavascriptInterface
+        public void openOverlaySettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void setOverlayConfig(String jsonCfg, String callback) {
+            executor.execute(() -> {
+                boolean enable = false;
+                try {
+                    java.util.Map<String, Object> m = MiniJson.parseObject(jsonCfg);
+                    enable = MiniJson.bool(m, "enabled", false);
+                    String metricsCsv = MiniJson.str(m, "metricsCsv", "cpu,gpu,temp,pwr,net,fps,prof");
+                    String pos = MiniJson.str(m, "position", "tr");
+                    int alpha = MiniJson.num(m, "alphaPct", 82);
+                    String size = MiniJson.str(m, "size", "md");
+                    int interval = MiniJson.num(m, "intervalMs", 2000);
+                    PerfOverlayService.saveConfig(MainActivity.this, enable, metricsCsv, pos, alpha, size, interval);
+                } catch (Exception ignored) {}
+
+                if (enable && !Settings.canDrawOverlays(MainActivity.this)) {
+                    RootShell.exec(CTRL + " grant-overlay", 6);
+                }
+
+                Intent svc = new Intent(MainActivity.this, PerfOverlayService.class);
+                if (enable && Settings.canDrawOverlays(MainActivity.this)) {
+                    startService(svc);
+                } else {
+                    stopService(svc);
+                }
+                try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+                dispatchJs(callback, PerfOverlayService.getConfigJson(MainActivity.this));
+            });
+        }
+
+        @JavascriptInterface
+        public void getBenchmarkRuns(String callback) {
+            executor.execute(() -> {
+                List<BenchmarkLab.BenchRun> runs = loadBenchRuns();
+                dispatchJs(callback, BenchmarkLab.runsToJson(runs));
+            });
+        }
+
+        @JavascriptInterface
+        public void deleteBenchmarkRun(String id, String callback) {
+            executor.execute(() -> {
+                List<BenchmarkLab.BenchRun> runs = loadBenchRuns();
+                for (int i = 0; i < runs.size(); i++) {
+                    if (runs.get(i).id.equals(id)) { runs.remove(i); break; }
+                }
+                saveBenchRuns(runs);
+                dispatchJs(callback, BenchmarkLab.runsToJson(runs));
+            });
+        }
+
+        @JavascriptInterface
+        public void compareBenchmarks(String idA, String idB, String callback) {
+            executor.execute(() -> {
+                List<BenchmarkLab.BenchRun> runs = loadBenchRuns();
+                BenchmarkLab.BenchRun a = null, b = null;
+                for (BenchmarkLab.BenchRun r : runs) {
+                    if (r.id.equals(idA)) a = r;
+                    if (r.id.equals(idB)) b = r;
+                }
+                dispatchJs(callback, BenchmarkLab.abRowsToJson(BenchmarkLab.abCompare(a, b)));
+            });
+        }
+
+        @JavascriptInterface
+        public void startBenchmark(String runName, String profileId, String targetPkg, int durationSec, String callback) {
+            if (benchRunning) {
+                dispatchJs(callback, "{\"error\":\"Замер уже выполняется\"}");
+                return;
+            }
+            final int dur = Math.max(8, Math.min(30, durationSec));
+            final String safePkg = targetPkg != null ? targetPkg.replaceAll("[^a-zA-Z0-9._]", "") : "";
+            executor.execute(() -> {
+                benchRunning = true;
+                try {
+                    if (profileId != null && !profileId.isEmpty() && !"current".equals(profileId)) {
+                        ProfileEngine.Profile p = ProfileEngine.findById(loadProfiles(), profileId);
+                        if (p != null) applyProfileAtomic(p, ProfileEngine.SOURCE_USER);
+                    }
+                    String statusRaw = fetchJsonStatus();
+                    JSONObject st0 = new JSONObject(statusRaw);
+                    String activePreset = st0.optString("preset", "custom");
+                    String perfMode = st0.optString("perf_mode", "eco");
+                    boolean wifiLl = st0.optInt("wifi_ll", 0) == 1;
+
+                    List<BenchmarkLab.BenchSample> samples = new ArrayList<>();
+                    long prevAct = 0, prevTot = 0;
+                    int ticks = Math.max(3, dur / 2);
+                    for (int i = 0; i < ticks; i++) {
+                        RootShell.Result tr = RootShell.exec(CTRL + " overlay-tick", 4);
+                        RootShell.Result lr = RootShell.exec(CTRL + " json-load", 5);
+                        if (tr.ok() && tr.stdout.startsWith("{")) {
+                            JSONObject to = new JSONObject(tr.stdout);
+                            BenchmarkLab.BenchSample bs = new BenchmarkLab.BenchSample();
+                            bs.offsetSec = i * 2;
+                            bs.batTempDeciC = to.optInt("t_bat_d", 0);
+                            bs.apTempDeciC = to.optInt("t_ap_d", 0);
+                            long vbat = to.optLong("vbat_uv", 0);
+                            long ibat = to.optLong("ibat_ua", 0);
+                            bs.powerWatts = Math.abs((vbat / 1_000_000.0) * (ibat / 1_000_000.0));
+                            bs.c6Mhz = to.optInt("c6_mhz", 0);
+                            bs.gpuBusy = to.optInt("gpu_busy", 0);
+                            bs.gpuMhz = to.optInt("gpu_mhz", 0);
+                            long cAct = to.optLong("cpu_act", 0);
+                            long cTot = to.optLong("cpu_tot", 1);
+                            if (prevTot > 0 && cTot > prevTot) {
+                                bs.cpuPct = (int) Math.max(0, Math.min(100, Math.round(((cAct - prevAct) * 100.0) / (cTot - prevTot))));
+                            }
+                            prevAct = cAct; prevTot = cTot;
+                            if (lr.ok() && lr.stdout.startsWith("{")) {
+                                JSONObject lo = new JSONObject(lr.stdout);
+                                bs.c0Mhz = lo.optInt("c0_mhz", 0);
+                            }
+                            if (i == ticks - 1) {
+                                RootShell.Result sp = RootShell.exec(CTRL + " stream-probe" + (safePkg.isEmpty() ? "" : (" '' " + safePkg)), 10);
+                                if (sp.ok() && sp.stdout.startsWith("{")) {
+                                    JSONObject so = new JSONObject(sp.stdout);
+                                    bs.pingMs = optJsonDouble(so, "pingAvgMs");
+                                    bs.jitterMs = optJsonDouble(so, "jitterMs");
+                                    bs.lossPct = optJsonDouble(so, "lossPct");
+                                    JSONObject go = so.optJSONObject("gfx");
+                                    if (go != null) {
+                                        bs.p50Ms = go.isNull("p50Ms") ? null : go.optInt("p50Ms");
+                                        bs.p95Ms = go.isNull("p95Ms") ? null : go.optInt("p95Ms");
+                                        bs.jankyPct = optJsonDouble(go, "jankyPct");
+                                    }
+                                }
+                            }
+                            samples.add(bs);
+                        }
+                        if (i < ticks - 1) {
+                            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                        }
+                    }
+
+                    long now = System.currentTimeMillis() / 1000L;
+                    BenchmarkLab.BenchRun run = BenchmarkLab.summarize(
+                            "bench_" + now, runName, activePreset, perfMode, wifiLl, safePkg, dur, now, samples);
+                    List<BenchmarkLab.BenchRun> runs = loadBenchRuns();
+                    runs.add(run);
+                    saveBenchRuns(runs);
+                    dispatchJs(callback, "{\"run\":" + BenchmarkLab.runToJson(run) + ",\"runs\":" + BenchmarkLab.runsToJson(runs) + "}");
+                } catch (Exception e) {
+                    dispatchJs(callback, "{\"error\":\"Ошибка бенчмарка\"}");
+                } finally {
+                    benchRunning = false;
+                }
+            });
         }
     }
 }
