@@ -7,15 +7,19 @@ $testOut = Join-Path $proj "build\test_classes"
 if (Test-Path $testOut) { Remove-Item -Recurse -Force $testOut }
 New-Item -ItemType Directory -Force -Path $testOut | Out-Null
 
-Write-Output ">>> 1. Compiling SafetyManager & unit tests..."
+Write-Output ">>> 1. Compiling core classes & unit tests..."
 & "$jdk\bin\javac.exe" --release 11 -encoding UTF-8 -d $testOut `
   (Join-Path $proj "src\com\digma\edgedeck\SafetyManager.java") `
-  (Join-Path $proj "tests\SafetyManagerTest.java")
+  (Join-Path $proj "src\com\digma\edgedeck\FlightRecorder.java") `
+  (Join-Path $proj "tests\SafetyManagerTest.java") `
+  (Join-Path $proj "tests\FlightRecorderTest.java")
 if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
 
-Write-Output ">>> 2. Running Host JVM unit tests..."
+Write-Output ">>> 2. Running Host JVM unit tests (SafetyManager + FlightRecorder)..."
 & "$jdk\bin\java.exe" -cp $testOut SafetyManagerTest
-if ($LASTEXITCODE -ne 0) { throw "Unit tests failed" }
+if ($LASTEXITCODE -ne 0) { throw "SafetyManagerTest failed" }
+& "$jdk\bin\java.exe" -cp $testOut FlightRecorderTest
+if ($LASTEXITCODE -ne 0) { throw "FlightRecorderTest failed" }
 
 Write-Output ">>> 3. Verifying LF line endings on Android shell scripts..."
 $shellFiles = @(

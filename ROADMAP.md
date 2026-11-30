@@ -12,8 +12,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | `4.0.0` | Repository Audit & Documentation Baseline | **DONE** | — |
 | **Phase 1** | `4.1.0` | Safety & Reliability Update | **DONE** | Phase 0 |
-| **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **NEXT** | Phase 1 |
-| **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **PLANNED** | Phase 1, 2 |
+| **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **DONE** | Phase 1 |
+| **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **NEXT** | Phase 1, 2 |
 | **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **PLANNED** | Phase 1, 2, 3 |
 | **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **PLANNED** | Phase 1–4 |
 | **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **PLANNED** | Phase 5 |
@@ -61,15 +61,15 @@
 
 ---
 
-## Phase 2 — Edge Deck 4.2: Flight Recorder & Battery Lab (`PLANNED`)
+## Phase 2 — Edge Deck 4.2: Flight Recorder & Battery Lab (`DONE`)
 
 **Зависимости:** Phase 1 (`SafetyManager` и достоверные метрики).
 
-- Кольцевой компактный сборщик телеметрии в демоне/сервисе с адаптивным периодом опроса (экран вкл/выкл, активный заряд, простой).
-- Хранилище (SQLite / компактный бинарный или NDJSON-журнал с ротацией и TTL) с окнами `15m`, `1h`, `6h`, `24h`, `7d`.
-- Детектор аномалий (thermal throttling, перегрев, неожиданный разряд на кабеле, скачки ping/jitter, падения демона, ошибки применения профилей).
-- Интерактивные графики (масштаб, min/avg/max, маркеры событий, сравнение двух сессий) и экспорт CSV/JSON.
-- Вкладка/панель **Battery Lab** (история температуры, время в Power-Path, оценка циклов, `N/A` для недоступных регистров без выдумок).
+- [x] Кольцевой компактный сборщик телеметрии в демоне (`recorder/rec_YYYYMMDD.csv`, 7 дней хранения, ротация и авто-очистка) с адаптивным периодом опроса (экран вкл: 10 с; экран выкл + USB: 30 с; экран выкл + батарея: 60 с).
+- [x] Полный набор метрик: per-core CPU `cpu0..7`, частоты CPU/GPU, все доступные термодатчики, RAM/zRAM, заряд/ток/напряжение/мощность, Power-Path, Wi-Fi RSSI через `/proc/net/wireless`, активный ping/jitter/loss (`N/A` при отсутствии свежего замера), профиль и события.
+- [x] Детектор аномалий (`OVERHEAT`, `THERMAL_THROTTLE`, `USB_UNEXPECTED_DRAIN`, `PING_SPIKE`, `DAEMON_ERR`).
+- [x] Интерактивный график в UI (окна `15м`, `1ч`, `6ч`, `24ч`, `7д`, zoom/pan шкалы, crosshair-инспектор, min/avg/max, маркеры аномалий), сравнение сессий и экспорт CSV/JSON.
+- [x] Вкладка **Battery Lab** (время Power-Path, мощность, условные циклы, термонагрузка и честный вывод `mt6358-gauge` с `N/A` при некорректном DT `charge_full_design`).
 
 ---
 

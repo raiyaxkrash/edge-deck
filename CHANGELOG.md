@@ -2,6 +2,15 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [4.2.0] — 2026-11-30 (Flight Recorder & Battery Lab — Phase 2)
+### Added
+- `FlightRecorder.java`: парсер кольцевого CSV-журнала, агрегатор `min/avg/max`, downsampling графиков, сегментация и сравнение сессий, детектор аномалий (`OVERHEAT`, `THERMAL_THROTTLE`, `USB_UNEXPECTED_DRAIN`, `PING_SPIKE`), расчёт аналитики Battery Lab и экспорт CSV/JSON.
+- Адаптивный сборщик телеметрии в `scripts/charge-limit-loop.sh` (10 с при активном экране / 30 с зарядка в сне / 60 с автономный сон, 7-дневная ротация в `/data/adb/digma-tools/recorder/`).
+- Поядерный опрос `cpu0..cpu7` (`cores_raw`) в `digma-ctrl json-load` и живой матрице ядер в UI.
+- Команды `digma-ctrl recorder-dump`, `battery-health`, `recorder-prune`, `log-anomaly`.
+- Вкладка **«Самописец»** в [assets/index.html](assets/index.html) с интерактивным SVG-графиком (`15м/1ч/6ч/24ч/7д`, zoom/pan, crosshair, маркеры аномалий), экраном **Battery Lab**, сравнением сессий и экспортом CSV/JSON.
+- Набор автотестов `tests/FlightRecorderTest.java` (12 тестов) и включение в CI.
+
 ## [4.1.0-phase1] — 2026-11-30 (Safety Update — Phase 1)
 ### Added
 - Документация проекта: `ROADMAP.md`, `ARCHITECTURE.md`, `HARDWARE.md`, `SAFETY.md`, `TESTING.md`, `CHANGELOG.md`.
