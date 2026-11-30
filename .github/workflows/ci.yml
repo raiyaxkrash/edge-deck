@@ -40,12 +40,16 @@ jobs:
             src/com/digma/edgedeck/MiniJson.java \
             src/com/digma/edgedeck/ProfileEngine.java \
             src/com/digma/edgedeck/AutomationEngine.java \
+            src/com/digma/edgedeck/StreamLab.java \
+            src/com/digma/edgedeck/BenchmarkLab.java \
             tests/SafetyManagerTest.java \
             tests/FlightRecorderTest.java \
-            tests/SmartCockpitTest.java
+            tests/SmartCockpitTest.java \
+            tests/StreamBenchmarkTest.java
           java -cp build/test_classes SafetyManagerTest
           java -cp build/test_classes FlightRecorderTest
           java -cp build/test_classes SmartCockpitTest
+          java -cp build/test_classes StreamBenchmarkTest
 
       - name: Install Android SDK 34 build-tools
         run: |

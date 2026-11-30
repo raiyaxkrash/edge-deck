@@ -2,6 +2,15 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [4.4.0] — 2026-11-30 (Stream Lab, Overlay HUD & Benchmark Lab — Phase 4)
+### Added
+- `StreamLab.java`: расчёт диапазона/канала Wi-Fi, прозрачный скоринг стабильности стриминга (`0–100` или `N/A`), диагностика узких мест (`2.4 GHz`, слабый `RSSI`, высокий `jitter`, `packet loss`, выключенный `Wi-Fi LL`, `DuraSpeed`, нагрев Wi-Fi RF), сравнение **Stock Wi-Fi vs Low-Latency** по истории сессий, вывод реальных декодеров `MediaCodec` (`dumpsys media.metrics`) и `gfxinfo`.
+- `PerfOverlayService.java`: нативный системный оверлей (`TYPE_APPLICATION_OVERLAY`, `SYSTEM_ALERT_WINDOW`) поверх игр/Artemis с перетаскиванием, выбором метрик (`CPU`, `GPU`, `TEMP`, `PWR`, `NET`, `FPS/FRM`, `PROF`), позиции, размера, прозрачности (`40–95%`) и частоты обновления (`1с/2с/5с`).
+- `BenchmarkLab.java`: временные аппаратные замеры (`10–24 с`) и A/B-сравнение Stock vs Edge Deck (`Δ AP °C`, `Δ Ватт`, стабильность частот A75/GPU, `Ping/Jitter`, `P50/P95`) без недоказанных «чистильщиков ОЗУ».
+- В HAL `scripts/digma-ctrl`: команды `stream-probe`, `overlay-tick`, `grant-overlay`.
+- Новая вкладка **«Стрим»** в [assets/index.html](assets/index.html) с под-экранами **Stream Lab**, **Performance Overlay** и **Benchmark Lab (A/B)**.
+- Набор unit-тестов `tests/StreamBenchmarkTest.java` и интеграция в `run-tests.ps1` и CI.
+
 ## [4.3.0] — 2026-11-30 (Smart Cockpit — Phase 3)
 ### Added
 - `ProfileEngine.java` + `MiniJson.java`: CRUD профилей M1–M6 и пользовательских профилей, клонирование, JSON-импорт/экспорт, приоритеты и разрешение конфликтов (`user`/`auto`/`safety`), `previewDiff` перед применением, проверка `SafetyManager` перед запуском.

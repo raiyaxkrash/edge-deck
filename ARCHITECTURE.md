@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Фактическая архитектура (`v4.0` → `4.3`)
+## 1. Фактическая архитектура (`v4.0` → `4.4`)
 
 Проект состоит из четырёх слоёв с минимальными системными зависимостями (без Gradle/AndroidX, компиляция через `aapt2` + `javac --release 11` + `d8`):
 
@@ -16,7 +16,8 @@
           v
 +---------------------------------------------------------------+
 | Android Shell  MainActivity, SafetyManager, FlightRecorder,   |
-|                ProfileEngine, AutomationEngine, MiniJson,     |
+|                ProfileEngine, AutomationEngine, StreamLab,    |
+|                BenchmarkLab, PerfOverlayService, MiniJson,    |
 |                AudioDspService, EdgeNotifyReceiver,           |
 |                4x TileService, RootShell (persistent su)      |
 +---------------------------------------------------------------+

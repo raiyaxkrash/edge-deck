@@ -8,10 +8,11 @@
 
 Расположение: `tests/`
 
-- **Java Unit Tests (`SafetyManagerTest.java`, `FlightRecorderTest.java`, `SmartCockpitTest.java`)**:
+- **Java Unit Tests (`SafetyManagerTest.java`, `FlightRecorderTest.java`, `SmartCockpitTest.java`, `StreamBenchmarkTest.java`)**:
   - `SafetyManagerTest`: оценка достоверности телеметрии, термозащитные инварианты, валидация параметров и `ping`, детектор конфликтов, `MockHal` отказов sysfs.
   - `FlightRecorderTest`: разбор CSV-самописца, `min/avg/max`, downsampling, сегментация и сравнение сессий, детектор аномалий, расчёт Battery Lab (включая защиту от битого DT `charge_full_design`), экспорт CSV/JSON.
   - `SmartCockpitTest`: парсер `MiniJson`, CRUD/клонирование/приоритеты/конфликты/`previewDiff`/`checkSafety` в `ProfileEngine`, оценка 8 триггеров/условий/ночных окон и TSV-компиляция в `AutomationEngine`.
+  - `StreamBenchmarkTest`: маппинг частот/каналов Wi-Fi, формула стабильности стриминга 0–100 и диагностика проблем, сравнение `Stock Wi-Fi vs Low-Latency`, агрегация и A/B-дельты в `BenchmarkLab`.
 - **Shell Script Syntax & Sanity Checks**:
   - Проверка синтаксиса `sh -n` для всех скриптов в `scripts/` и `magisk-module/`.
   - Проверка корректности JSON-экранирования.

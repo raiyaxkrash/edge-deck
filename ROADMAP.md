@@ -14,8 +14,8 @@
 | **Phase 1** | `4.1.0` | Safety & Reliability Update | **DONE** | Phase 0 |
 | **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **DONE** | Phase 1 |
 | **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **DONE** | Phase 1, 2 |
-| **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **NEXT** | Phase 1, 2, 3 |
-| **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **PLANNED** | Phase 1–4 |
+| **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **DONE** | Phase 1, 2, 3 |
+| **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **NEXT** | Phase 1–4 |
 | **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **PLANNED** | Phase 5 |
 | **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **PLANNED** | Phase 2–6 |
 | **Phase 8** | `5.3.0` | Full Regression Testing & Public Release | **PLANNED** | Phase 1–7 |
@@ -83,13 +83,13 @@
 
 ---
 
-## Phase 4 — Edge Deck 4.4: Stream Lab & Benchmark Lab (`PLANNED`)
+## Phase 4 — Edge Deck 4.4: Stream Lab & Benchmark Lab (`DONE`)
 
 **Зависимости:** Phase 1–3.
 
-- Мониторинг задержки, jitter, потерь, RSSI, канала/ширины Wi-Fi для Artemis/Moonlight/Apollo/Sunshine; сравнение Stock Wi-Fi vs Low-Latency; прозрачный скоринг стабильности и история стриминговых сессий.
-- Нативный `Performance Overlay` (`SYSTEM_ALERT_WINDOW`) с выбором метрик, позиции, прозрачности, размера и частоты.
-- `Benchmark Lab` для A/B-сравнения Stock vs Edge Deck (температура, ватты, стабильность частот, FPS/frame time) с отказом от недоказанных «чистильщиков ОЗУ» по умолчанию.
+- [x] Мониторинг задержки, jitter, потерь, RSSI, канала/стандарта Wi-Fi для Artemis/Moonlight/Apollo/Sunshine; сравнение Stock Wi-Fi vs Low-Latency; прозрачный скоринг стабильности (0–100) и история стриминговых сессий, плюс реальная статистика декодеров `MediaCodec` (`dumpsys media.metrics`) и `gfxinfo`.
+- [x] Нативный `Performance Overlay` (`PerfOverlayService`, `SYSTEM_ALERT_WINDOW`) с выбором метрик, позиции, прозрачности, размера и частоты.
+- [x] `Benchmark Lab` для A/B-сравнения Stock vs Edge Deck (температура, ватты, стабильность частот, RTT/jitter, P50/P95) с отказом от недоказанных «чистильщиков ОЗУ» по умолчанию.
 
 ---
 
