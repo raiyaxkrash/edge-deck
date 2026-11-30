@@ -22,9 +22,12 @@ PIDFILE="$TOOL_DIR/charge_limit.pid"
 HB_FILE="$TOOL_DIR/daemon_heartbeat"
 VERIFY_ERR_FILE="$TOOL_DIR/last_verify_err"
 TELEM_OK_FILE="$TOOL_DIR/telemetry_ok"
+REC_DIR="$TOOL_DIR/recorder"
+ANOM_LOG="$REC_DIR/anomalies.log"
+LAST_PING_FILE="$TOOL_DIR/last_ping.state"
 CMD_NODE="/proc/mtk_battery_cmd/current_cmd"
 
-mkdir -p "$TOOL_DIR"
+mkdir -p "$TOOL_DIR" "$REC_DIR"
 
 json_escape() {
   printf "%s" "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
@@ -684,7 +687,46 @@ case "$1" in
     [ -z "$loss" ] && loss=100
     [ -z "$avg_ms" ] && avg_ms=0
     [ -z "$jit_ms" ] && jit_ms=0
+    now_p=$(date +%s 2>/dev/null || echo 0)
+    printf "%s %s %s %s\n" "$now_p" "$avg_ms" "$jit_ms" "$loss" > "$LAST_PING_FILE"
+    if [ "$loss" -gt 0 ] 2>/dev/null || awk "BEGIN{exit !($avg_ms > 45 || $jit_ms > 15)}"; then
+      printf "%s|PING_SPIKE|WARN|Сеть %s: %.1f мс (±%.1f), потери %s%%\n" "$now_p" "$(json_escape "$target")" "$avg_ms" "$jit_ms" "$loss" >> "$ANOM_LOG" 2>/dev/null
+    fi
     printf '{"target":"%s","avg_ms":%s,"jitter_ms":%s,"loss_pct":%s}\n' "$(json_escape "$target")" "$avg_ms" "$jit_ms" "$loss"
+    ;;
+  recorder-dump)
+    since_ts="${2:-0}"
+    is_int "$since_ts" || since_ts=0
+    echo "===SAMPLES==="
+    for f in "$REC_DIR"/rec_*.csv; do
+      [ -f "$f" ] || continue
+      awk -F',' -v s="$since_ts" '$1 ~ /^[0-9]+$/ && ($1 + 0) >= (s + 0) { print $0 }' "$f" 2>/dev/null
+    done | tail -n 12000
+    echo "===ANOMALIES==="
+    if [ -f "$ANOM_LOG" ]; then
+      awk -F'|' -v s="$since_ts" '$1 ~ /^[0-9]+$/ && ($1 + 0) >= (s + 0) { print $0 }' "$ANOM_LOG" 2>/dev/null | tail -n 200
+    fi
+    ;;
+  battery-health)
+    for k in health status cycle_count charge_full charge_full_design charge_counter technology; do
+      if [ -r "/sys/class/power_supply/battery/$k" ]; then
+        v=$(cat "/sys/class/power_supply/battery/$k" 2>/dev/null | tr -d '\r\n')
+        printf "%s=%s\n" "$k" "$v"
+      fi
+    done
+    ;;
+  recorder-prune)
+    find "$REC_DIR" -name 'rec_*.csv' -mtime +7 -delete 2>/dev/null
+    [ -f "$ANOM_LOG" ] && tail -n 500 "$ANOM_LOG" > "${ANOM_LOG}.tmp" 2>/dev/null && mv "${ANOM_LOG}.tmp" "$ANOM_LOG" 2>/dev/null
+    echo "RECORDER_PRUNED"
+    ;;
+  log-anomaly)
+    now_a=$(date +%s 2>/dev/null || echo 0)
+    ak=$(printf "%s" "${2:-INFO}" | tr -d '|\r\n')
+    as=$(printf "%s" "${3:-WARN}" | tr -d '|\r\n')
+    am=$(printf "%s" "${4:-}" | tr -d '|\r\n')
+    printf "%s|%s|%s|%s\n" "$now_a" "$ak" "$as" "$am" >> "$ANOM_LOG"
+    echo "ANOMALY_LOGGED"
     ;;
   events)
     if [ -f "$EVENTS_LOG" ]; then
@@ -971,10 +1013,19 @@ case "$1" in
       /^cpu /  { a=$2+$3+$4+$7+$8; t=a+$5+$6; ca=a; ct=t }
       /^cpu[0-5] / { a=$2+$3+$4+$7+$8; t=a+$5+$6; la+=a; lt+=t }
       /^cpu[6-7] / { a=$2+$3+$4+$7+$8; t=a+$5+$6; ba+=a; bt+=t }
-      END { printf "%d %d %d %d %d %d", ca, ct, la, lt, ba, bt }
+      /^cpu[0-7] / {
+        idx=substr($1,4,1)+0
+        a=$2+$3+$4+$7+$8; t=a+$5+$6
+        ca_i[idx]=a; ct_i[idx]=t
+      }
+      END {
+        printf "%d %d %d %d %d %d", ca, ct, la, lt, ba, bt
+        for(i=0;i<8;i++) printf " %d %d", ca_i[i]+0, ct_i[i]+0
+      }
     ' /proc/stat 2>/dev/null)
     set -- $cpu_stats
     cpu_act=${1:-0}; cpu_tot=${2:-1}; a55_act=${3:-0}; a55_tot=${4:-1}; a75_act=${5:-0}; a75_tot=${6:-1}
+    cores_json="[${7:-0},${8:-1},${9:-0},${10:-1},${11:-0},${12:-1},${13:-0},${14:-1},${15:-0},${16:-1},${17:-0},${18:-1},${19:-0},${20:-1},${21:-0},${22:-1}]"
 
     c0_cur=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0)
     c0_min=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo 0)
@@ -1033,8 +1084,8 @@ case "$1" in
       }
     ')
 
-    printf '{"cpu_act":%s,"cpu_tot":%s,"a55_act":%s,"a55_tot":%s,"a75_act":%s,"a75_tot":%s,"c0_mhz":%s,"c0_min":%s,"c6_mhz":%s,"c6_min":%s,"gpu_busy":%s,"gpu_mhz":%s,"ram_tot":%s,"ram_avl":%s,"z_orig":%s,"z_comp":%s,"z_disk":%s,"t_cpu":%s,"t_pmic":%s,"t_bat":%s,"t_ap":%s,"t_wifi":%s,"load1":"%s","w_rssi":%s,"w_link":%s,"w_freq":%s,"w_loss":%s,"procs":[%s]}\n' \
-      "$cpu_act" "$cpu_tot" "$a55_act" "$a55_tot" "$a75_act" "$a75_tot" \
+    printf '{"cpu_act":%s,"cpu_tot":%s,"a55_act":%s,"a55_tot":%s,"a75_act":%s,"a75_tot":%s,"cores_raw":%s,"c0_mhz":%s,"c0_min":%s,"c6_mhz":%s,"c6_min":%s,"gpu_busy":%s,"gpu_mhz":%s,"ram_tot":%s,"ram_avl":%s,"z_orig":%s,"z_comp":%s,"z_disk":%s,"t_cpu":%s,"t_pmic":%s,"t_bat":%s,"t_ap":%s,"t_wifi":%s,"load1":"%s","w_rssi":%s,"w_link":%s,"w_freq":%s,"w_loss":%s,"procs":[%s]}\n' \
+      "$cpu_act" "$cpu_tot" "$a55_act" "$a55_tot" "$a75_act" "$a75_tot" "$cores_json" \
       "$((c0_cur/1000))" "$((c0_min/1000))" "$((c6_cur/1000))" "$((c6_min/1000))" \
       "${gpu_busy:-0}" "$((gpu_freq_khz/1000))" \
       "$ram_tot" "$ram_avl" "${z_orig:-0}" "${z_comp:-0}" "$z_disk_mb" \

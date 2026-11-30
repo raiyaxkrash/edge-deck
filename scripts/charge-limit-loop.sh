@@ -4,6 +4,10 @@ CONF="$TOOL_DIR/charge_limit.conf"
 PIDFILE="$TOOL_DIR/charge_limit.pid"
 HB_FILE="$TOOL_DIR/daemon_heartbeat"
 TELEM_OK_FILE="$TOOL_DIR/telemetry_ok"
+REC_DIR="$TOOL_DIR/recorder"
+ANOM_LOG="$REC_DIR/anomalies.log"
+LAST_PING_FILE="$TOOL_DIR/last_ping.state"
+PRESET_FILE="$TOOL_DIR/preset_state"
 HOLD_FLAG="$TOOL_DIR/hold_active"
 USB_DROPS_FILE="$TOOL_DIR/usb_drops"
 USB_LAST_DROP_FILE="$TOOL_DIR/usb_last_drop"
@@ -22,8 +26,13 @@ MIN_HOLD_UA=120000
 MAX_HOLD_UA=1980000
 
 echo $$ > "$PIDFILE"
+mkdir -p "$REC_DIR"
 THERM_PAUSED=0
 SENSOR_FAIL_LOGGED=0
+LOOP_TICK=0
+DRAIN_STREAK=0
+LAST_PRUNE_DAY=""
+PREV_CPU_LINE=""
 PREV_USB=$(cat "$ONLINE_NODE" 2>/dev/null)
 [ -z "$PREV_USB" ] && PREV_USB=0
 [ -f "$USB_DROPS_FILE" ] || echo "0" > "$USB_DROPS_FILE"
@@ -385,6 +394,110 @@ while true; do
 
   printf "SCREEN_OFF_SINCE=%s\nWIFI_SLEEP_PAUSED=%s\nAPP_ACTIVE=%s\nTHERM_STEP=%s\nAPP_SAVED_WIFILL=%s\nAPP_SAVED_PERF=%s\nAPP_SAVED_GRAY=%s\n" \
     "$SCREEN_OFF_SINCE" "$WIFI_SLEEP_PAUSED" "$APP_ACTIVE" "$THERM_STEP" "$APP_SAVED_WIFILL" "$APP_SAVED_PERF" "$APP_SAVED_GRAY" > "$AUTO_STATE"
+
+  # === FLIGHT RECORDER (Adaptive Telemetry Ring Logger) ===
+  LOOP_TICK=$((LOOP_TICK + 1))
+  rec_cadence=1
+  if [ "$bl" -eq 0 ] 2>/dev/null; then
+    [ "$usb_on" = "1" ] && rec_cadence=3 || rec_cadence=6
+  fi
+  if [ "$LOOP_TICK" -eq 1 ] || [ $((LOOP_TICK % rec_cadence)) -eq 0 ]; then
+    cur_stat=$(grep "^cpu" /proc/stat 2>/dev/null | head -n 9 | awk '{ a=$2+$3+$4+$7+$8; t=a+$5+$6; printf "%d:%d ", a, t }')
+    if [ -n "$PREV_CPU_LINE" ]; then
+      cpu_calc=$(awk -v p="$PREV_CPU_LINE" -v c="$cur_stat" 'BEGIN {
+        np=split(p, pa, " "); nc=split(c, ca, " ");
+        tot=0; a55_a=0; a55_t=0; a75_a=0; a75_t=0; cstr="";
+        for(i=1;i<=9 && i<=np && i<=nc;i++) {
+          split(pa[i], pp, ":"); split(ca[i], cc, ":");
+          da=cc[1]-pp[1]; dt=cc[2]-pp[2];
+          pct=(dt>0)?int((da*100)/dt+0.5):0;
+          if(pct<0)pct=0; if(pct>100)pct=100;
+          if(i==1) tot=pct;
+          else {
+            idx=i-2;
+            cstr=cstr (idx>0?"/":"") pct;
+            if(idx<6){a55_a+=da; a55_t+=dt;} else {a75_a+=da; a75_t+=dt;}
+          }
+        }
+        p55=(a55_t>0)?int((a55_a*100)/a55_t+0.5):0;
+        p75=(a75_t>0)?int((a75_a*100)/a75_t+0.5):0;
+        printf "%d %d %d %s", tot, p55, p75, (cstr!=""?cstr:"0/0/0/0/0/0/0/0");
+      }')
+    else
+      cpu_calc="0 0 0 0/0/0/0/0/0/0/0"
+    fi
+    PREV_CPU_LINE="$cur_stat"
+    set -- $cpu_calc
+    r_cpu=${1:-0}; r_a55=${2:-0}; r_a75=${3:-0}; r_cores=${4:-0/0/0/0/0/0/0/0}
+
+    r_c0mhz=$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0) / 1000 ))
+    r_c6mhz=$(( $(cat /sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq 2>/dev/null || echo 0) / 1000 ))
+    r_gpubusy=$(awk '{print $1+0}' /sys/kernel/ged/hal/gpu_utilization 2>/dev/null); is_int "$r_gpubusy" || r_gpubusy=0
+    r_gpumhz=$(( $(awk '{print $2+0}' /sys/kernel/ged/hal/current_freqency 2>/dev/null || echo 0) / 1000 ))
+    r_tcpu=$(( $(cat /sys/class/thermal/thermal_zone5/temp 2>/dev/null || echo 0) / 100 ))
+    r_tpmic=$(( $(cat /sys/class/thermal/thermal_zone6/temp 2>/dev/null || echo 0) / 100 ))
+    r_tbat=$temp
+    r_tap=$((ap_mc / 100))
+    r_twifi=$(( $(cat /sys/class/thermal/thermal_zone29/temp 2>/dev/null || echo 0) / 100 ))
+
+    r_mem=$(awk '/MemTotal:/{mt=$2}/MemAvailable:/{ma=$2}END{u=int((mt-ma)/1024); t=int(mt/1024); printf "%d %d", (u>0?u:0), (t>0?t:0)}' /proc/meminfo 2>/dev/null)
+    r_ramused=$(echo "$r_mem" | awk '{print $1+0}')
+    r_ramtot=$(echo "$r_mem" | awk '{print $2+0}')
+    r_zstat=$(cat /sys/block/zram0/mm_stat 2>/dev/null)
+    r_zorig=$(echo "$r_zstat" | awk '{printf "%d", $1/1048576}')
+    r_zcomp=$(echo "$r_zstat" | awk '{printf "%d", $2/1048576}')
+
+    r_ibat=$(cat "$IBAT_NODE" 2>/dev/null | tr -d ' \r\n'); is_int "$r_ibat" || r_ibat=0
+    r_vbus=$(cat /sys/class/power_supply/mtk-master-charger/voltage_now 2>/dev/null | tr -d ' \r\n'); is_int "$r_vbus" || r_vbus=0
+    r_hold=$(cat "$HOLD_FLAG" 2>/dev/null); is_int "$r_hold" || r_hold=0
+    r_paused=0; [ "$cur_cmd" = "0 1" ] && r_paused=1
+    r_rssi=$(awk '/wlan0:/{lvl=int($4); if(lvl>0) print lvl-256; else print -999; exit}' /proc/net/wireless 2>/dev/null)
+    is_int "$r_rssi" || r_rssi=-999
+
+    r_ping="na"; r_jit="na"; r_loss="na"
+    if [ -f "$LAST_PING_FILE" ]; then
+      set -- $(cat "$LAST_PING_FILE" 2>/dev/null)
+      pts=${1:-0}
+      if is_int "$pts" && [ $((now_s - pts)) -le 300 ]; then
+        r_ping=${2:-na}; r_jit=${3:-na}; r_loss=${4:-na}
+      fi
+    fi
+
+    r_preset=$(cat "$PRESET_FILE" 2>/dev/null | tr -cd 'a-zA-Z0-9_-')
+    [ -z "$r_preset" ] && r_preset="custom"
+    r_gb=$(cat /sys/module/ged/parameters/boost_gpu_enable 2>/dev/null || echo 0)
+    r_c0m=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null || echo 500000)
+    if [ "$r_gb" = "1" ]; then r_perf="boost"
+    elif [ "${r_c0m:-0}" -ge 700000 ] 2>/dev/null; then r_perf="stream"
+    else r_perf="eco"
+    fi
+    r_flags=""
+    [ "$THERM_STEP" = "1" ] && r_flags="THERM_STEP"
+
+    rec_day=$(date +%Y%m%d 2>/dev/null || echo "00000000")
+    rec_file="$REC_DIR/rec_${rec_day}.csv"
+    printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n" \
+      "$now_s" "$r_cpu" "$r_a55" "$r_a75" "$r_cores" "$r_c0mhz" "$r_c6mhz" "$r_gpubusy" "$r_gpumhz" \
+      "$r_tcpu" "$r_tpmic" "$r_tbat" "$r_tap" "$r_twifi" "$r_ramused" "$r_ramtot" "${r_zorig:-0}" "${r_zcomp:-0}" \
+      "$cap" "$r_ibat" "$vbat" "$r_vbus" "$usb_on" "$r_hold" "$r_paused" "$r_rssi" "$r_ping" "$r_jit" "$r_loss" \
+      "$r_preset" "$r_perf" "$r_flags" >> "$rec_file" 2>/dev/null
+
+    # Anomaly detection in daemon (USB unexpected drain, daily 7-day retention prune)
+    if [ "$usb_on" = "1" ] && [ "$r_paused" = "0" ] && [ "$r_ibat" -lt -200000 ]; then
+      DRAIN_STREAK=$((DRAIN_STREAK + 1))
+      if [ "$DRAIN_STREAK" -eq 2 ]; then
+        printf "%s|USB_UNEXPECTED_DRAIN|WARN|Разряд %.2f А при подключённом USB-C\n" "$now_s" "$(awk "BEGIN{printf \"%.2f\", $r_ibat/1000000}")" >> "$ANOM_LOG" 2>/dev/null
+      fi
+    else
+      DRAIN_STREAK=0
+    fi
+
+    if [ "$rec_day" != "$LAST_PRUNE_DAY" ]; then
+      LAST_PRUNE_DAY="$rec_day"
+      find "$REC_DIR" -name 'rec_*.csv' -mtime +7 -delete 2>/dev/null
+      [ -f "$ANOM_LOG" ] && tail -n 500 "$ANOM_LOG" > "${ANOM_LOG}.tmp" 2>/dev/null && mv "${ANOM_LOG}.tmp" "$ANOM_LOG" 2>/dev/null
+    fi
+  fi
 
   sleep 10
 done
