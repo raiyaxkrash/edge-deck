@@ -15,8 +15,8 @@
 | **Phase 2** | `4.2.0` | Flight Recorder & Battery Lab | **DONE** | Phase 1 |
 | **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **DONE** | Phase 1, 2 |
 | **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **DONE** | Phase 1, 2, 3 |
-| **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **NEXT** | Phase 1–4 |
-| **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **PLANNED** | Phase 5 |
+| **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **DONE** | Phase 1–4 |
+| **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **NEXT** | Phase 5 |
 | **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **PLANNED** | Phase 2–6 |
 | **Phase 8** | `5.3.0` | Full Regression Testing & Public Release | **PLANNED** | Phase 1–7 |
 
@@ -93,13 +93,13 @@
 
 ---
 
-## Phase 5 — Edge Deck 5.0: Modular Core & Hardware Adapters (`PLANNED`)
+## Phase 5 — Edge Deck 5.0: Modular Core & Hardware Adapters (`DONE`)
 
 **Зависимости:** Phase 1–4.
 
-- Чёткое разделение на слои `EDGE UI`, `EDGE CORE`, `EDGE HAL`, `EDGE DAEMON`, `EDGE LINK`, `EDGE CLI`.
-- Контракт `HardwareAdapter` (идентификация, проверка прошивки, карта sysfs-путей, лимиты, read/write/verify/restore).
-- Эталонный `DigmaProEdgeAdapter`, `MockDeviceAdapter` для тестов и каркас добавления других MTK/Snapdragon-планшетов без правки ядра.
+- [x] Чёткое разделение на слои `EDGE UI`, `EDGE CORE`, `EDGE HAL`, `EDGE DAEMON`, `EDGE LINK`, `EDGE CLI`.
+- [x] Контракт `HardwareAdapter` (`src/com/digma/edgedeck/hal/HardwareAdapter.java`: идентификация, проверка прошивки, `SysfsPaths`, `HardwareLimits`, `CapabilitySet`, `readTelemetry`, `writeAndVerify`, `restoreStock`).
+- [x] Эталонный `DigmaProEdgeAdapter`, `GenericAndroidReadOnlyAdapter` (безопасный fallback для неизвестных устройств), `MockDeviceAdapter` для тестов, `AdapterRegistry`, `EdgeEventBus` и `EdgePlatform` (`src/com/digma/edgedeck/core/`).
 
 ---
 

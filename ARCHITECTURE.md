@@ -4,29 +4,28 @@
 
 ---
 
-## 1. Фактическая архитектура (`v4.0` → `4.4`)
+## 1. Фактическая архитектура (`v5.0.0` — Modular Core & Hardware Adapters)
 
-Проект состоит из четырёх слоёв с минимальными системными зависимостями (без Gradle/AndroidX, компиляция через `aapt2` + `javac --release 11` + `d8`):
+Проект состоит из чётко разделённых слоёв с минимальными системными зависимостями (без Gradle/AndroidX, компиляция через `aapt2` + `javac --release 11` + `d8`):
 
 ```text
 +---------------------------------------------------------------+
 | EDGE UI        assets/index.html (WebView, Graphite/Aluminum) |
+|                PerfOverlayService (Native WindowManager HUD)  |
 +---------------------------------------------------------------+
           | window.EdgeBridge (@JavascriptInterface)
           v
 +---------------------------------------------------------------+
-| Android Shell  MainActivity, SafetyManager, FlightRecorder,   |
-|                ProfileEngine, AutomationEngine, StreamLab,    |
-|                BenchmarkLab, PerfOverlayService, MiniJson,    |
-|                AudioDspService, EdgeNotifyReceiver,           |
-|                4x TileService, RootShell (persistent su)      |
+| EDGE CORE      EdgePlatform, EdgeEventBus, SafetyManager,     |
+|                FlightRecorder, ProfileEngine, AutomationEngine|
+|                StreamLab, BenchmarkLab, AudioDspService       |
 +---------------------------------------------------------------+
-          | su -> /data/adb/digma-tools/digma-ctrl
+          | HardwareAdapter Contract + RootShell (su)
           v
 +---------------------------------------------------------------+
-| EDGE CLI/HAL   scripts/digma-ctrl (sysfs/proc/settings/wm)    |
-| EDGE DAEMON    scripts/charge-limit-loop.sh (10s control loop)|
-| Boot Hooks     scripts/98-digma-charge-limit.sh, 99-optimize  |
+| EDGE HAL       AdapterRegistry, DigmaProEdgeAdapter,          |
+|                GenericAndroidReadOnlyAdapter,MockDeviceAdapter|
+| EDGE CLI/DAEMON scripts/digma-ctrl, scripts/charge-limit-loop |
 +---------------------------------------------------------------+
 ```
 

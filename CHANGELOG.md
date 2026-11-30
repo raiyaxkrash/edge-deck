@@ -2,6 +2,13 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [5.0.0] — 2026-11-30 (Modular Core & Hardware Adapters — Phase 5)
+### Added
+- Пакет `EDGE HAL` (`src/com/digma/edgedeck/hal/`): контракт `HardwareAdapter`, `DigmaProEdgeAdapter`, безопасный fallback `GenericAndroidReadOnlyAdapter` для неизвестных устройств, `MockDeviceAdapter` с инъекцией сбоев датчиков/верификации, и расширяемый реестр `AdapterRegistry`.
+- Пакет `EDGE CORE` (`src/com/digma/edgedeck/core/`): типизированная шина `EdgeEventBus` и фасад `EdgePlatform` (объединение `HardwareAdapter`, `SafetyManager` и `EdgeEventBus`).
+- Интеграция `EdgePlatform` в `MainActivity.java` (`getHardwareAdapterInfo`, `getCoreEvents`, поля `adapter_id` / `adapter_compat` в статусе), вывод активного HAL-адаптера во вкладке **«Нагрузка»**, а также команды `digma-ctrl compat` (с `adapter_id`/`soc_platform`) и `list-adapters`.
+- Набор unit-тестов `tests/ModularCoreHalTest.java` и включение всех `hal/*.java` / `core/*.java` в `run-tests.ps1` и CI.
+
 ## [4.4.0] — 2026-11-30 (Stream Lab, Overlay HUD & Benchmark Lab — Phase 4)
 ### Added
 - `StreamLab.java`: расчёт диапазона/канала Wi-Fi, прозрачный скоринг стабильности стриминга (`0–100` или `N/A`), диагностика узких мест (`2.4 GHz`, слабый `RSSI`, высокий `jitter`, `packet loss`, выключенный `Wi-Fi LL`, `DuraSpeed`, нагрев Wi-Fi RF), сравнение **Stock Wi-Fi vs Low-Latency** по истории сессий, вывод реальных декодеров `MediaCodec` (`dumpsys media.metrics`) и `gfxinfo`.

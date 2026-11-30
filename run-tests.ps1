@@ -16,13 +16,21 @@ Write-Output ">>> 1. Compiling core classes & unit tests..."
   (Join-Path $proj "src\com\digma\edgedeck\AutomationEngine.java") `
   (Join-Path $proj "src\com\digma\edgedeck\StreamLab.java") `
   (Join-Path $proj "src\com\digma\edgedeck\BenchmarkLab.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\hal\HardwareAdapter.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\hal\DigmaProEdgeAdapter.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\hal\GenericAndroidReadOnlyAdapter.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\hal\MockDeviceAdapter.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\hal\AdapterRegistry.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\core\EdgeEventBus.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\core\EdgePlatform.java") `
   (Join-Path $proj "tests\SafetyManagerTest.java") `
   (Join-Path $proj "tests\FlightRecorderTest.java") `
   (Join-Path $proj "tests\SmartCockpitTest.java") `
-  (Join-Path $proj "tests\StreamBenchmarkTest.java")
+  (Join-Path $proj "tests\StreamBenchmarkTest.java") `
+  (Join-Path $proj "tests\ModularCoreHalTest.java")
 if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
 
-Write-Output ">>> 2. Running Host JVM unit tests (SafetyManager + FlightRecorder + SmartCockpit + StreamBenchmark)..."
+Write-Output ">>> 2. Running Host JVM unit tests (SafetyManager + FlightRecorder + SmartCockpit + StreamBenchmark + ModularCoreHal)..."
 & "$jdk\bin\java.exe" -cp $testOut SafetyManagerTest
 if ($LASTEXITCODE -ne 0) { throw "SafetyManagerTest failed" }
 & "$jdk\bin\java.exe" -cp $testOut FlightRecorderTest
@@ -31,6 +39,8 @@ if ($LASTEXITCODE -ne 0) { throw "FlightRecorderTest failed" }
 if ($LASTEXITCODE -ne 0) { throw "SmartCockpitTest failed" }
 & "$jdk\bin\java.exe" -cp $testOut StreamBenchmarkTest
 if ($LASTEXITCODE -ne 0) { throw "StreamBenchmarkTest failed" }
+& "$jdk\bin\java.exe" -cp $testOut ModularCoreHalTest
+if ($LASTEXITCODE -ne 0) { throw "ModularCoreHalTest failed" }
 
 Write-Output ">>> 3. Verifying LF line endings on Android shell scripts..."
 $shellFiles = @(
