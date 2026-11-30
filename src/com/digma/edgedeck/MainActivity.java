@@ -22,7 +22,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import org.json.JSONObject;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -337,6 +340,126 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static String readFileUtf8(File f) {
+        if (f == null || !f.exists()) return "";
+        try (FileInputStream fis = new FileInputStream(f);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static void writeFileUtf8(File f, String content) {
+        if (f == null) return;
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(content.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
+    private List<ProfileEngine.Profile> loadProfiles() {
+        String raw = readFileUtf8(new File(getFilesDir(), "profiles.json"));
+        if (!raw.isEmpty()) {
+            try {
+                List<ProfileEngine.Profile> list = ProfileEngine.fromJsonList(raw);
+                if (!list.isEmpty()) return list;
+            } catch (Exception ignored) {}
+        }
+        List<ProfileEngine.Profile> defs = ProfileEngine.defaultProfiles();
+        saveProfiles(defs);
+        return defs;
+    }
+
+    private void saveProfiles(List<ProfileEngine.Profile> list) {
+        writeFileUtf8(new File(getFilesDir(), "profiles.json"), ProfileEngine.toJsonArray(list));
+        // Sync flat TSV copy for background daemon AutomationEngine
+        StringBuilder tsv = new StringBuilder();
+        for (ProfileEngine.Profile p : list) {
+            tsv.append(p.id).append('\t')
+               .append(p.perfMode).append('\t')
+               .append(p.wifiLl ? 1 : 0).append('\t')
+               .append(p.stayOn ? 3 : 0).append('\t')
+               .append(p.timeoutMs).append('\t')
+               .append(p.autoBright ? 1 : 0).append('\t')
+               .append(p.brightness).append('\t')
+               .append(p.nightLight ? 1 : 0).append('\t')
+               .append(p.nightTemp).append('\t')
+               .append(p.grayscale ? 1 : 0).append('\t')
+               .append(p.dpi).append('\t')
+               .append(p.chargeLimit).append('\t')
+               .append(p.chargeSpeed).append('\t')
+               .append(p.holdMode).append('\t')
+               .append(p.bypassForce ? 1 : 0).append('\t')
+               .append(p.audioProfile).append('\n');
+        }
+        String b64 = Base64.encodeToString(tsv.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        RootShell.exec("echo " + b64 + " | base64 -d > /data/adb/digma-tools/profiles_eval.tsv", 5);
+    }
+
+    private List<AutomationEngine.Rule> loadRules() {
+        String raw = readFileUtf8(new File(getFilesDir(), "rules.json"));
+        if (!raw.isEmpty()) {
+            try {
+                return AutomationEngine.fromJsonList(raw);
+            } catch (Exception ignored) {}
+        }
+        List<AutomationEngine.Rule> defs = AutomationEngine.defaultRules();
+        saveRules(defs);
+        return defs;
+    }
+
+    private void saveRules(List<AutomationEngine.Rule> list) {
+        writeFileUtf8(new File(getFilesDir(), "rules.json"), AutomationEngine.toJsonArray(list));
+        String tsv = AutomationEngine.toTsvRules(list);
+        String b64 = Base64.encodeToString(tsv.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        RootShell.exec("echo " + b64 + " | base64 -d > /data/adb/digma-tools/rules_eval.tsv", 5);
+    }
+
+    private ProfileEngine.CurrentState readCurrentStateFromObj(JSONObject obj) {
+        ProfileEngine.CurrentState cur = new ProfileEngine.CurrentState();
+        cur.preset = obj.optString("preset", "");
+        cur.perfMode = obj.optString("perf_mode", "eco");
+        cur.wifiLl = obj.optInt("wifi_ll", 0) == 1;
+        cur.stayOn = obj.optInt("stay_on", 0) == 3;
+        cur.timeoutMs = obj.optInt("timeout_ms", 60000);
+        cur.autoBright = obj.optInt("auto_bright", 0) == 1;
+        cur.brightness = obj.optInt("brightness", 128);
+        cur.nightLight = obj.optInt("night_light", 0) == 1;
+        cur.nightTemp = obj.optInt("night_temp", 2850);
+        cur.grayscale = obj.optInt("grayscale", 0) == 1;
+        cur.dpi = obj.optInt("dpi", 280);
+        cur.bypassForce = obj.optInt("bypass_force", 0) == 1;
+        cur.chargeLimit = obj.optInt("limit_enabled", 0) == 1 ? obj.optInt("stop_pct", 80) : 100;
+        cur.chargeSpeed = obj.optString("charge_speed", "fast");
+        cur.holdMode = obj.optString("hold_mode", "power_path");
+        cur.audioProfile = obj.optString("audio_profile", "off");
+        return cur;
+    }
+
+    private String applyProfileAtomic(ProfileEngine.Profile p, String source) {
+        fetchJsonStatus(null);
+        SafetyManager.ActionDecision dec = ProfileEngine.checkSafety(lastSafetyReport, p);
+        if (!dec.allowed) {
+            return fetchJsonStatus(dec.reason);
+        }
+        String cmd = String.format(Locale.US,
+                "%s apply-profile %s %s %d %s %d %d %d %d %d %d %d %d %d %d %s %s %d",
+                CTRL, p.id, source, p.priority, p.perfMode, p.wifiLl ? 1 : 0, p.stayOn ? 3 : 0,
+                p.timeoutMs, p.autoBright ? 1 : 0, p.brightness, p.nightLight ? 1 : 0, p.nightTemp,
+                p.grayscale ? 1 : 0, p.dpi, p.chargeLimit, p.chargeSpeed, p.holdMode, p.bypassForce ? 1 : 0);
+        RootShell.Result r = RootShell.exec(cmd, 12);
+        if (!r.ok()) {
+            return fetchJsonStatus("Атомарный откат профиля («" + p.name + "»): ошибка записи HAL");
+        }
+        AudioDspService.apply(MainActivity.this, p.audioProfile);
+        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+        refreshQuickTiles();
+        return fetchJsonStatus();
+    }
+
     private boolean launchFirstAvailable(String[] pkgs) {
         for (String pkg : pkgs) {
             Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
@@ -471,16 +594,231 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void getProfiles(String callback) {
+            executor.execute(() -> dispatchJs(callback, ProfileEngine.toJsonArray(loadProfiles())));
+        }
+
+        @JavascriptInterface
+        public void saveProfile(String jsonProfile, String callback) {
+            executor.execute(() -> {
+                try {
+                    ProfileEngine.Profile p = ProfileEngine.fromJsonObject(jsonProfile);
+                    List<ProfileEngine.Profile> list = ProfileEngine.upsert(loadProfiles(), p);
+                    saveProfiles(list);
+                    dispatchJs(callback, ProfileEngine.toJsonArray(list));
+                } catch (Exception e) {
+                    dispatchJs(callback, ProfileEngine.toJsonArray(loadProfiles()));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void cloneProfile(String sourceId, String newName, String callback) {
+            executor.execute(() -> {
+                List<ProfileEngine.Profile> list = loadProfiles();
+                ProfileEngine.Profile cloned = ProfileEngine.cloneProfile(list, sourceId, newName);
+                if (cloned != null) {
+                    list.add(cloned);
+                    saveProfiles(list);
+                }
+                dispatchJs(callback, ProfileEngine.toJsonArray(list));
+            });
+        }
+
+        @JavascriptInterface
+        public void deleteProfile(String id, String callback) {
+            executor.execute(() -> {
+                List<ProfileEngine.Profile> list = loadProfiles();
+                if (ProfileEngine.deleteProfile(list, id)) {
+                    saveProfiles(list);
+                }
+                dispatchJs(callback, ProfileEngine.toJsonArray(list));
+            });
+        }
+
+        @JavascriptInterface
+        public void resetBuiltinProfile(String id, String callback) {
+            executor.execute(() -> {
+                List<ProfileEngine.Profile> list = loadProfiles();
+                if (ProfileEngine.resetBuiltin(list, id)) {
+                    saveProfiles(list);
+                }
+                dispatchJs(callback, ProfileEngine.toJsonArray(list));
+            });
+        }
+
+        @JavascriptInterface
+        public void importProfiles(String jsonText, String callback) {
+            executor.execute(() -> {
+                try {
+                    List<ProfileEngine.Profile> list = loadProfiles();
+                    String trimmed = jsonText != null ? jsonText.trim() : "";
+                    if (trimmed.startsWith("[")) {
+                        for (ProfileEngine.Profile imp : ProfileEngine.fromJsonList(trimmed)) {
+                            list = ProfileEngine.upsert(list, imp);
+                        }
+                    } else if (trimmed.startsWith("{")) {
+                        list = ProfileEngine.upsert(list, ProfileEngine.fromJsonObject(trimmed));
+                    }
+                    saveProfiles(list);
+                    dispatchJs(callback, "{\"ok\":true,\"profiles\":" + ProfileEngine.toJsonArray(list) + "}");
+                } catch (Exception e) {
+                    dispatchJs(callback, "{\"ok\":false,\"error\":" + SafetyManager.jsonQuote(String.valueOf(e.getMessage())) + "}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void previewProfile(String id, String callback) {
+            executor.execute(() -> {
+                try {
+                    ProfileEngine.Profile target = ProfileEngine.findById(loadProfiles(), id);
+                    if (target == null) {
+                        dispatchJs(callback, "{\"diffs\":[\"Профиль не найден\"]}");
+                        return;
+                    }
+                    String statusJson = fetchJsonStatus();
+                    ProfileEngine.CurrentState cur = readCurrentStateFromObj(new JSONObject(statusJson));
+                    List<String> diffs = ProfileEngine.previewDiff(cur, target);
+                    StringBuilder sb = new StringBuilder("{\"id\":");
+                    sb.append(SafetyManager.jsonQuote(target.id)).append(",\"diffs\":[");
+                    for (int i = 0; i < diffs.size(); i++) {
+                        if (i > 0) sb.append(',');
+                        sb.append(SafetyManager.jsonQuote(diffs.get(i)));
+                    }
+                    sb.append("]}");
+                    dispatchJs(callback, sb.toString());
+                } catch (Exception e) {
+                    dispatchJs(callback, "{\"diffs\":[\"Ошибка расчёта diff\"]}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void applyProfileById(String id, String callback) {
+            executor.execute(() -> {
+                ProfileEngine.Profile target = ProfileEngine.findById(loadProfiles(), id);
+                if (target == null) {
+                    dispatchJs(callback, fetchJsonStatus("Профиль не найден"));
+                    return;
+                }
+                dispatchJs(callback, applyProfileAtomic(target, ProfileEngine.SOURCE_USER));
+            });
+        }
+
+        @JavascriptInterface
+        public void getProfileHistory(String callback) {
+            executor.execute(() -> {
+                RootShell.Result r = RootShell.exec(CTRL + " profile-history", 6);
+                dispatchJs(callback, (r.ok() && r.stdout.startsWith("{")) ? r.stdout : "{\"history\":[]}");
+            });
+        }
+
+        @JavascriptInterface
+        public void getRules(String callback) {
+            executor.execute(() -> dispatchJs(callback, AutomationEngine.toJsonArray(loadRules())));
+        }
+
+        @JavascriptInterface
+        public void saveRule(String jsonRule, String callback) {
+            executor.execute(() -> {
+                try {
+                    AutomationEngine.Rule nr = AutomationEngine.fromJsonObject(jsonRule);
+                    List<AutomationEngine.Rule> list = loadRules();
+                    boolean replaced = false;
+                    for (int i = 0; i < list.size(); i++) {
+                        if (list.get(i).id.equals(nr.id)) {
+                            list.set(i, nr);
+                            replaced = true;
+                            break;
+                        }
+                    }
+                    if (!replaced) list.add(nr);
+                    saveRules(list);
+                    dispatchJs(callback, AutomationEngine.toJsonArray(list));
+                } catch (Exception e) {
+                    dispatchJs(callback, AutomationEngine.toJsonArray(loadRules()));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void deleteRule(String id, String callback) {
+            executor.execute(() -> {
+                List<AutomationEngine.Rule> list = loadRules();
+                for (int i = 0; i < list.size(); i++) {
+                    if (list.get(i).id.equals(id)) {
+                        list.remove(i);
+                        break;
+                    }
+                }
+                saveRules(list);
+                dispatchJs(callback, AutomationEngine.toJsonArray(list));
+            });
+        }
+
+        @JavascriptInterface
+        public void testRulesDryRun(String callback) {
+            executor.execute(() -> {
+                RootShell.Result r = RootShell.exec(CTRL + " eval-context", 8);
+                AutomationEngine.ContextState ctx = new AutomationEngine.ContextState();
+                try {
+                    if (r.ok() && r.stdout.startsWith("{")) {
+                        JSONObject o = new JSONObject(r.stdout);
+                        ctx.usbOnline = o.optInt("usb_online", 0) == 1;
+                        ctx.batteryPct = o.optInt("cap", 50);
+                        ctx.batTempDeciC = o.optInt("temp_d", 300);
+                        ctx.apTempDeciC = o.optInt("ap_temp_d", 350);
+                        ctx.screenOn = o.optInt("screen_on", 1) == 1;
+                        ctx.minuteOfDay = o.optInt("minute_of_day", 720);
+                        ctx.foregroundPkg = o.optString("fg_pkg", "");
+                        ctx.wifiSsid = o.optString("wifi_ssid", "");
+                        ctx.wifiConnected = o.optInt("wifi_connected", 0) == 1;
+                        ctx.btConnected = o.optInt("bt_connected", 0) == 1;
+                        ctx.extDisplayConnected = o.optInt("ext_disp", 0) == 1;
+                    }
+                } catch (Exception ignored) {}
+                AutomationEngine.EvalResult res = AutomationEngine.evaluate(ctx, loadRules());
+                String out = "{\"matched\":" + res.matchedRules.size()
+                        + ",\"conflict\":" + res.conflictDetected
+                        + ",\"winner\":" + SafetyManager.jsonQuote(res.winner != null ? res.winner.name : "")
+                        + ",\"summary\":" + SafetyManager.jsonQuote(res.summary)
+                        + "}";
+                dispatchJs(callback, out);
+            });
+        }
+
+        @JavascriptInterface
+        public void setDockMode(boolean enable, String role, boolean autoOnUsb, String callback) {
+            final String safeRole = ("gaming".equals(role) || "dashboard".equals(role)) ? role : "monitor";
+            executor.execute(() -> {
+                fetchJsonStatus(null);
+                if (enable && lastSafetyReport.safeFallback) {
+                    dispatchJs(callback, fetchJsonStatus("Док-режим заблокирован: ошибка датчиков"));
+                    return;
+                }
+                RootShell.exec(CTRL + " dock " + (enable ? "on " : "off ") + safeRole + " " + (autoOnUsb ? "1" : "0"), 10);
+                if (enable && "gaming".equals(safeRole)) {
+                    AudioDspService.apply(MainActivity.this, "game");
+                } else if (!enable) {
+                    AudioDspService.apply(MainActivity.this, "off");
+                }
+                refreshQuickTiles();
+                dispatchJs(callback, fetchJsonStatus());
+            });
+        }
+
+        @JavascriptInterface
         public void applyPreset(String preset, String callback) {
             final String safe = SafetyManager.sanitizePreset(preset);
             if (safe.isEmpty()) return;
-            final String autoAudio;
-            switch (safe) {
-                case "gaming":  autoAudio = "game";  break;
-                case "media":   autoAudio = "voice"; break;
-                default:        autoAudio = "off";   break;
-            }
             executor.execute(() -> {
+                ProfileEngine.Profile p = ProfileEngine.findById(loadProfiles(), safe);
+                if (p != null) {
+                    dispatchJs(callback, applyProfileAtomic(p, ProfileEngine.SOURCE_USER));
+                    return;
+                }
+                // Fallback if builtin removed
                 fetchJsonStatus(null);
                 SafetyManager.ActionDecision dec = SafetyManager.canApplyPreset(lastSafetyReport, safe);
                 if (!dec.allowed) {
@@ -488,8 +826,6 @@ public class MainActivity extends Activity {
                     return;
                 }
                 RootShell.exec(CTRL + " preset " + safe, 10);
-                AudioDspService.apply(MainActivity.this, autoAudio);
-                try { Thread.sleep(180); } catch (InterruptedException ignored) {}
                 refreshQuickTiles();
                 dispatchJs(callback, fetchJsonStatus());
             });
