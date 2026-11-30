@@ -1,0 +1,29 @@
+# Changelog
+
+Все заметные изменения в **Edge Deck** фиксируются в этом файле.
+
+## [4.1.0-phase1] — 2026-11-30 (Safety Update — Phase 1)
+### Added
+- Документация проекта: `ROADMAP.md`, `ARCHITECTURE.md`, `HARDWARE.md`, `SAFETY.md`, `TESTING.md`, `CHANGELOG.md`.
+- Централизованный `SafetyManager.java` (валидация достоверности датчиков, `SAFE_FALLBACK` при отказах телеметрии, проверка совместимости устройства, детектор конфликтов и протухшего watchdog, фильтрация опасных операций).
+- Индикация состояния безопасности (`SAFE_FALLBACK`, конфликты, статус watchdog, проверка совместимости) в `EdgeBridge` и UI `assets/index.html`.
+- В `scripts/digma-ctrl`: `write_and_verify` (read-after-write), сохранение реального снимка `stock_baseline.conf`, `compat`-диагностика, `conflicts`-детекция, JSON-экранирование строк, защита `ping` от `-flag` инъекций, защита от невалидных датчиков.
+- Heartbeat-мониторинг в `scripts/charge-limit-loop.sh` и аварийный переход в `0 0` при сбое чтения датчиков температуры/заряда.
+- Шаблон установочного Magisk-модуля `magisk-module/` (`module.prop`, `service.sh`, `customize.sh`, `uninstall.sh`) и `build-module.ps1`.
+- Набор unit-тестов (`tests/SafetyManagerTest.java`, `run-tests.ps1`) и workflow `.github/workflows/ci.yml` для автотестов и сборки APK.
+
+### Changed
+- Синхронизирован `scripts/charge-limit-loop.sh` с проверенной логикой восстановления `voice`/`cinema` с физического устройства.
+- `RootShell.exec()` в persistent-режиме получил реальный контроль `timeoutSeconds` с принудительным сбросом зависшей `su`-сессии.
+- `MainActivity`: пул из 2 потоков вместо 1, `WebView` усилен (`AllowFileAccess=false`, `AllowContentAccess=false`, `shouldOverrideUrlLoading` lock на локальный asset), удалён небезопасный внешний extra `set_wallpaper`.
+- `MonitorTileService`, `GamingTileService`, `ChargeLimitTileService` переведены на быстрый `json-fast`.
+
+## [4.0.0] — 2026-11-29 (Flagship Cockpit)
+- Полный редизайн UI (`Graphite` / `Aluminum`, 240° циферблат, плавающая капсула навигации, Power-Path SVG, 8-ядерная телеметрия CPU/GPU/zRAM, 10-полосный интерактивный EQ + MBC).
+- Добавлен `window.applyTheme`, `set_tab`, `consumeLaunchTab()` в `MainActivity.java`.
+
+## [3.0.0] — 2026-11-29
+- Режим читалки (`reader`), умная автоматика (сон Wi-Fi LL, автопрофили приложений, термозащита), настройки экрана (Extra Dim, ЧБ, температура ночи, таймаут, автоповорот), системный `ping` и журнал событий питания.
+
+## [2.1.0] — 2026-11-28
+- Power-Path Hold (~0 мА на 70–90%), мониторинг нагрузки, 10-полосный `AudioDspService` и 4 плитки быстрых настроек.
