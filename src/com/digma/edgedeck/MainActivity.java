@@ -1,5 +1,9 @@
 package com.digma.edgedeck;
 
+import com.digma.edgedeck.core.EdgeEventBus;
+import com.digma.edgedeck.core.EdgePlatform;
+import com.digma.edgedeck.hal.AdapterRegistry;
+import com.digma.edgedeck.hal.HardwareAdapter;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ComponentName;
@@ -50,6 +54,7 @@ public class MainActivity extends Activity {
             SafetyManager.evaluate(null);
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private volatile boolean benchRunning = false;
+    private EdgePlatform edgePlatform;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -121,6 +126,29 @@ public class MainActivity extends Activity {
         if (!"off".equals(savedAudio) && !AudioDspService.isEngineActive()) {
             AudioDspService.apply(this, savedAudio);
         }
+
+        HardwareAdapter.DeviceIdentity id = new HardwareAdapter.DeviceIdentity();
+        id.model = Build.MODEL != null ? Build.MODEL : "";
+        id.manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
+        id.board = Build.BOARD != null ? Build.BOARD : "";
+        id.hardware = Build.HARDWARE != null ? Build.HARDWARE : "";
+        id.firmwareId = Build.DISPLAY != null ? Build.DISPLAY : "";
+        id.platform = Build.HARDWARE != null ? Build.HARDWARE : "";
+        id.sdkInt = Build.VERSION.SDK_INT;
+        edgePlatform = new EdgePlatform(new AdapterRegistry(), id, new HardwareAdapter.CommandRunner() {
+            @Override
+            public String readNode(String path) {
+                RootShell.Result r = RootShell.exec("cat " + path + " 2>/dev/null", 3);
+                return r.ok() ? r.stdout.trim() : "";
+            }
+
+            @Override
+            public boolean writeNode(String path, String value) {
+                String safeVal = value.replace("'", "");
+                RootShell.Result r = RootShell.exec("printf '%s\\n' '" + safeVal + "' > " + path, 3);
+                return r.ok();
+            }
+        });
 
         webView.loadUrl("file:///android_asset/index.html");
     }
@@ -338,6 +366,13 @@ public class MainActivity extends Activity {
             obj.put("audio_error", AudioDspService.getLastError());
             obj.put("audio_out_mode", AudioDspService.getOutputMode(this));
             obj.put("audio_custom_bands", AudioDspService.getCustomBandsCsv(this));
+            if (edgePlatform != null) {
+                HardwareAdapter ad = edgePlatform.adapter();
+                obj.put("adapter_id", ad.id());
+                obj.put("adapter_name", ad.displayName());
+                obj.put("adapter_soc", ad.socFamily());
+                obj.put("adapter_compat", ad.compatLevel(edgePlatform.identity()));
+            }
             return obj.toString();
         } catch (Exception e) {
             return "{\"root\":false,\"error\":\"Status parse error\"}";
@@ -1421,6 +1456,31 @@ public class MainActivity extends Activity {
                     benchRunning = false;
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void getHardwareAdapterInfo(String callback) {
+            if (edgePlatform == null) {
+                dispatchJs(callback, "{}");
+                return;
+            }
+            dispatchJs(callback, edgePlatform.getAdapterSummaryJson());
+        }
+
+        @JavascriptInterface
+        public void getCoreEvents(String callback) {
+            if (edgePlatform == null) {
+                dispatchJs(callback, "[]");
+                return;
+            }
+            List<EdgeEventBus.Event> evs = edgePlatform.events().recentEvents();
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < evs.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(evs.get(i).toJson());
+            }
+            sb.append(']');
+            dispatchJs(callback, sb.toString());
         }
     }
 }
