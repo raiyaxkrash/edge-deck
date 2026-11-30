@@ -2,6 +2,13 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [5.1.0] — 2026-11-30 (EDGE LINK — Windows Companion & Local API — Phase 6)
+### Added
+- `EdgeLinkProtocol.java` и `EdgeLinkService.java`: локальный HTTP/1.1 API (`/api/v1/health`, `/status`, `/load`, `/recorder`, `/profiles`, `/profile`, `/dock`, `/stream-probe`, `/launch`, `/diagnostics`) на порту `8765` и UDP Discovery на порту `8766` (`EDGE_DISCOVER_V1`) с 256-битным pairing-токеном (`SecureRandom`, constant-time verify, rate-limit `429`), без произвольного `su`.
+- Вкладка **«Стрим → EDGE LINK (ПК)»** в [assets/index.html](assets/index.html) и методы моста в [MainActivity.java](file:///C:/Projects/edge-deck/src/com/digma/edgedeck/MainActivity.java) (`getEdgeLinkState`, `setEdgeLinkEnabled`, `rotateEdgeLinkToken`).
+- Windows-клиент `windows-companion/`: CLI `edge-link.ps1` (UDP discovery, телеметрия, профили, диагностика) и нативное окно `EdgeLinkCompanion.ps1` + `Start_Edge_Link_Companion.bat`.
+- Автотесты `tests/EdgeLinkProtocolTest.java` (11 проверок) и интеграция в `run-tests.ps1` и CI.
+
 ## [5.0.0] — 2026-11-30 (Modular Core & Hardware Adapters — Phase 5)
 ### Added
 - Пакет `EDGE HAL` (`src/com/digma/edgedeck/hal/`): контракт `HardwareAdapter`, `DigmaProEdgeAdapter`, безопасный fallback `GenericAndroidReadOnlyAdapter` для неизвестных устройств, `MockDeviceAdapter` с инъекцией сбоев датчиков/верификации, и расширяемый реестр `AdapterRegistry`.

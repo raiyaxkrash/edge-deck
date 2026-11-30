@@ -16,8 +16,8 @@
 | **Phase 3** | `4.3.0` | Smart Cockpit (Profile & Automation Engine, Dock Mode) | **DONE** | Phase 1, 2 |
 | **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **DONE** | Phase 1, 2, 3 |
 | **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **DONE** | Phase 1–4 |
-| **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **NEXT** | Phase 5 |
-| **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **PLANNED** | Phase 2–6 |
+| **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **DONE** | Phase 5 |
+| **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **NEXT** | Phase 2–6 |
 | **Phase 8** | `5.3.0` | Full Regression Testing & Public Release | **PLANNED** | Phase 1–7 |
 
 ---
@@ -103,12 +103,12 @@
 
 ---
 
-## Phase 6 — EDGE LINK: Windows Companion (`PLANNED`)
+## Phase 6 — EDGE LINK: Windows Companion (`DONE`)
 
 **Зависимости:** Phase 5.
 
-- Версионируемый локальный REST/WebSocket API на Android с TLS/pairing-токеном и строгим allowlist команд (без произвольного `su`).
-- Лёгкий Windows-клиент (mDNS/UDP discovery, телеметрия, графики Flight Recorder, переключение профилей, запуск стриминга, экспорт диагностики).
+- [x] Версионируемый локальный HTTP API (`/api/v1/*`, `EdgeLinkProtocol` + `EdgeLinkService` на порту `8765`) с постоянным 256-бит pairing-токеном (`X-Edge-Token`/`Bearer`), защитой от брутфорса и строгим allowlist команд (без произвольного `su`).
+- [x] Лёгкий Windows-клиент (`windows-companion/edge-link.ps1` CLI и `EdgeLinkCompanion.ps1` WinForms-пульт в стиле Graphite с UDP discovery `:8766`, живой телеметрией, переключением M1–M6/Dock, запуском Artemis и экспортом диагностики).
 
 ---
 

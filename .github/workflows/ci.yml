@@ -44,12 +44,14 @@ jobs:
             src/com/digma/edgedeck/BenchmarkLab.java \
             src/com/digma/edgedeck/hal/*.java \
             src/com/digma/edgedeck/core/*.java \
+            src/com/digma/edgedeck/link/EdgeLinkProtocol.java \
             tests/*.java
           java -cp build/test_classes SafetyManagerTest
           java -cp build/test_classes FlightRecorderTest
           java -cp build/test_classes SmartCockpitTest
           java -cp build/test_classes StreamBenchmarkTest
           java -cp build/test_classes ModularCoreHalTest
+          java -cp build/test_classes EdgeLinkProtocolTest
 
       - name: Install Android SDK 34 build-tools
         run: |

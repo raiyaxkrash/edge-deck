@@ -25,6 +25,8 @@
 +---------------------------------------------------------------+
 | EDGE HAL       AdapterRegistry, DigmaProEdgeAdapter,          |
 |                GenericAndroidReadOnlyAdapter,MockDeviceAdapter|
+| EDGE LINK      EdgeLinkProtocol (:8765 HTTP / :8766 UDP) <->  |
+|                windows-companion/ (CLI + WinForms Companion)  |
 | EDGE CLI/DAEMON scripts/digma-ctrl, scripts/charge-limit-loop |
 +---------------------------------------------------------------+
 ```

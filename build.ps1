@@ -67,7 +67,7 @@ if (-not (Test-Path $ks)) {
   if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-$finalApk = Join-Path $proj "EdgeDeck-v5.0.0.apk"
+$finalApk = Join-Path $proj "EdgeDeck-v5.1.0.apk"
 & "$bt\apksigner.bat" sign `
   --v2-signing-enabled true --v3-signing-enabled true `
   --ks $ks --ks-key-alias "edgedeck" `

@@ -14,6 +14,7 @@
   - `SmartCockpitTest`: парсер `MiniJson`, CRUD/клонирование/приоритеты/конфликты/`previewDiff`/`checkSafety` в `ProfileEngine`, оценка 8 триггеров/условий/ночных окон и TSV-компиляция в `AutomationEngine`.
   - `StreamBenchmarkTest`: маппинг частот/каналов Wi-Fi, формула стабильности стриминга 0–100 и диагностика проблем, сравнение `Stock Wi-Fi vs Low-Latency`, агрегация и A/B-дельты в `BenchmarkLab`.
   - `ModularCoreHalTest`: авто-резолв `AdapterRegistry` (`DigmaProEdgeAdapter` vs `GenericAndroidReadOnlyAdapter` + динамическая регистрация кастомных адаптеров), программируемые сбои в `MockDeviceAdapter`, `EdgeEventBus`, термозащитная и fail-safe блокировка в `EdgePlatform`.
+  - `EdgeLinkProtocolTest`: генерация 256-бит pairing-токена, проверка auth (`401`/`X-Edge-Token`/`Bearer`), строгий allowlist (`/api/v1/*`, запрет `/su` и произвольных пакетов `403`, path traversal `400`).
 - **Shell Script Syntax & Sanity Checks**:
   - Проверка синтаксиса `sh -n` для всех скриптов в `scripts/` и `magisk-module/`.
   - Проверка корректности JSON-экранирования.

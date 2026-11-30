@@ -23,14 +23,16 @@ Write-Output ">>> 1. Compiling core classes & unit tests..."
   (Join-Path $proj "src\com\digma\edgedeck\hal\AdapterRegistry.java") `
   (Join-Path $proj "src\com\digma\edgedeck\core\EdgeEventBus.java") `
   (Join-Path $proj "src\com\digma\edgedeck\core\EdgePlatform.java") `
+  (Join-Path $proj "src\com\digma\edgedeck\link\EdgeLinkProtocol.java") `
   (Join-Path $proj "tests\SafetyManagerTest.java") `
   (Join-Path $proj "tests\FlightRecorderTest.java") `
   (Join-Path $proj "tests\SmartCockpitTest.java") `
   (Join-Path $proj "tests\StreamBenchmarkTest.java") `
-  (Join-Path $proj "tests\ModularCoreHalTest.java")
+  (Join-Path $proj "tests\ModularCoreHalTest.java") `
+  (Join-Path $proj "tests\EdgeLinkProtocolTest.java")
 if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
 
-Write-Output ">>> 2. Running Host JVM unit tests (SafetyManager + FlightRecorder + SmartCockpit + StreamBenchmark + ModularCoreHal)..."
+Write-Output ">>> 2. Running Host JVM unit tests (SafetyManager + FlightRecorder + SmartCockpit + StreamBenchmark + ModularCoreHal + EdgeLink)..."
 & "$jdk\bin\java.exe" -cp $testOut SafetyManagerTest
 if ($LASTEXITCODE -ne 0) { throw "SafetyManagerTest failed" }
 & "$jdk\bin\java.exe" -cp $testOut FlightRecorderTest
@@ -41,6 +43,8 @@ if ($LASTEXITCODE -ne 0) { throw "SmartCockpitTest failed" }
 if ($LASTEXITCODE -ne 0) { throw "StreamBenchmarkTest failed" }
 & "$jdk\bin\java.exe" -cp $testOut ModularCoreHalTest
 if ($LASTEXITCODE -ne 0) { throw "ModularCoreHalTest failed" }
+& "$jdk\bin\java.exe" -cp $testOut EdgeLinkProtocolTest
+if ($LASTEXITCODE -ne 0) { throw "EdgeLinkProtocolTest failed" }
 
 Write-Output ">>> 3. Verifying LF line endings on Android shell scripts..."
 $shellFiles = @(
