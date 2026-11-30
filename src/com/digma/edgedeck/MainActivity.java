@@ -4,6 +4,7 @@ import com.digma.edgedeck.core.EdgeEventBus;
 import com.digma.edgedeck.core.EdgePlatform;
 import com.digma.edgedeck.hal.AdapterRegistry;
 import com.digma.edgedeck.hal.HardwareAdapter;
+import com.digma.edgedeck.link.EdgeLinkService;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ComponentName;
@@ -125,6 +126,11 @@ public class MainActivity extends Activity {
         String savedAudio = AudioDspService.getCurrentProfile(this);
         if (!"off".equals(savedAudio) && !AudioDspService.isEngineActive()) {
             AudioDspService.apply(this, savedAudio);
+        }
+        if (EdgeLinkService.isEnabledPref(this) && !EdgeLinkService.isRunning()) {
+            Intent svc = new Intent(this, EdgeLinkService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+            else startService(svc);
         }
 
         HardwareAdapter.DeviceIdentity id = new HardwareAdapter.DeviceIdentity();
@@ -1481,6 +1487,35 @@ public class MainActivity extends Activity {
             }
             sb.append(']');
             dispatchJs(callback, sb.toString());
+        }
+
+        @JavascriptInterface
+        public void getEdgeLinkState(String callback) {
+            executor.execute(() -> dispatchJs(callback, EdgeLinkService.getStateJson(MainActivity.this)));
+        }
+
+        @JavascriptInterface
+        public void setEdgeLinkEnabled(boolean enable, String callback) {
+            executor.execute(() -> {
+                EdgeLinkService.setEnabledPref(MainActivity.this, enable);
+                Intent svc = new Intent(MainActivity.this, EdgeLinkService.class);
+                if (enable) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+                    else startService(svc);
+                } else {
+                    stopService(svc);
+                }
+                try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+                dispatchJs(callback, EdgeLinkService.getStateJson(MainActivity.this));
+            });
+        }
+
+        @JavascriptInterface
+        public void rotateEdgeLinkToken(String callback) {
+            executor.execute(() -> {
+                EdgeLinkService.rotateToken(MainActivity.this);
+                dispatchJs(callback, EdgeLinkService.getStateJson(MainActivity.this));
+            });
         }
     }
 }
