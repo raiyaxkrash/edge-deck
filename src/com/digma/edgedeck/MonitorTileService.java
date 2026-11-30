@@ -23,15 +23,32 @@ public class MonitorTileService extends TileService {
         Tile tile = getQsTile();
         final boolean currentlyActive = (tile != null && tile.getState() == Tile.STATE_ACTIVE);
         executor.execute(() -> {
-            RootShell.exec(CTRL + " preset " + (currentlyActive ? "travel" : "monitor"), 8);
+            String target = currentlyActive ? "travel" : "monitor";
+            if ("monitor".equals(target) && !isSafetyAllowed("monitor")) {
+                syncTile();
+                return;
+            }
+            RootShell.exec(CTRL + " preset " + target, 8);
             syncTile();
         });
+    }
+
+    private boolean isSafetyAllowed(String preset) {
+        RootShell.Result r = RootShell.exec(CTRL + " json-fast", 5);
+        if (!r.ok() || !r.stdout.startsWith("{")) return false;
+        try {
+            JSONObject obj = new JSONObject(r.stdout);
+            SafetyManager.SafetyReport rep = MainActivity.evaluateSafetyFromJson(obj);
+            return SafetyManager.canApplyPreset(rep, preset).allowed;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void syncTile() {
         Tile tile = getQsTile();
         if (tile == null) return;
-        RootShell.Result r = RootShell.exec(CTRL + " json", 6);
+        RootShell.Result r = RootShell.exec(CTRL + " json-fast", 5);
         if (!r.ok() || !r.stdout.startsWith("{")) {
             tile.setState(Tile.STATE_UNAVAILABLE);
             tile.setLabel("Второй экран");
@@ -43,6 +60,16 @@ public class MonitorTileService extends TileService {
         }
         try {
             JSONObject obj = new JSONObject(r.stdout);
+            SafetyManager.SafetyReport rep = MainActivity.evaluateSafetyFromJson(obj);
+            if (rep.safeFallback) {
+                tile.setState(Tile.STATE_UNAVAILABLE);
+                tile.setLabel("Второй экран");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.setSubtitle("Защита (датчик)");
+                }
+                tile.updateTile();
+                return;
+            }
             boolean isMonitor = "monitor".equals(obj.optString("preset", ""));
             tile.setState(isMonitor ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
             tile.setLabel(isMonitor ? "Второй экран" : "В дорогу");

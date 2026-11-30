@@ -872,10 +872,12 @@
               </div>
             </div>
 
-            <div id="pwrDiagView" style="display:none;flex-direction:column;gap:5px;flex:1;">
+            <div id="pwrDiagView" style="display:none;flex-direction:column;gap:5px;flex:1;max-height:142px;overflow-y:auto;">
               <div class="well event-row" style="grid-template-columns:1fr auto;"><span>Шина / вход USB-C</span><span id="diagMasterInput">-- / -- мА</span></div>
               <div class="well event-row" style="grid-template-columns:1fr auto;"><span>Термопороги</span><span id="diagTherm">PAUSE 45° / RESUME 42°</span></div>
               <div class="well event-row" style="grid-template-columns:1fr auto;"><span>Счётчик сбоев кабеля</span><span id="cableDiagText">0 сбоев</span></div>
+              <div class="well event-row" style="grid-template-columns:1fr auto;"><span>Совместимость HAL</span><span id="diagCompat">--</span></div>
+              <div class="well event-row" style="grid-template-columns:1fr auto;"><span>Safety / Watchdog</span><span id="diagSafety">--</span></div>
             </div>
           </div>
         </div>
@@ -1302,7 +1304,26 @@
     }
 
     lastData = data;
-    $('feedbackMsg').classList.remove('root-warn');
+    const telemOk = Number(data.telemetry_valid ?? 1) === 1;
+    const safeFallback = Number(data.safe_fallback ?? 0) === 1;
+    const safetyLvl = String(data.safety_level || 'OK');
+    const safetyReason = String(data.safety_reason || '');
+    const watchdogStale = Number(data.watchdog_stale ?? 0) === 1;
+    const verifyOk = Number(data.verify_ok ?? 1) === 1;
+    const compatLvl = String(data.compat_level || 'SUPPORTED_VERIFIED');
+    const conflictsStr = String(data.conflicts || '');
+    const baselineOk = Number(data.baseline_ok ?? 0) === 1;
+    const hbAge = Number(data.hb_age_sec ?? -1);
+
+    if (data.safety_blocked) {
+      $('feedbackMsg').textContent = String(data.safety_blocked);
+      $('feedbackMsg').classList.add('root-warn');
+    } else if (safeFallback) {
+      $('feedbackMsg').textContent = 'SAFE FALLBACK: ошибка датчиков или HAL (' + (safetyReason || 'проверка') + ')';
+      $('feedbackMsg').classList.add('root-warn');
+    } else {
+      $('feedbackMsg').classList.remove('root-warn');
+    }
 
     const gpuOn = Number(data.gpu_boost ?? 0) === 1;
     const dndOn = Number(data.dnd ?? 0) > 0;
@@ -1311,12 +1332,12 @@
       ? ('Digma Pro Edge · GPU Boost' + (dndOn ? ' · DND' : ''))
       : ('Digma Pro Edge · Helio G85' + (data.gms_ver ? ' · GMS ' + String(data.gms_ver).split(' ')[0] : ''));
 
-    const cap = Number(data.cap ?? 0);
-    const vbat = Number(data.vbat_uv ?? 0) / 1000000;
-    const ibat = Number(data.ibat_ua ?? 0) / 1000000;
-    const watts = vbat * ibat;
+    const cap = telemOk ? Number(data.cap ?? 0) : null;
+    const vbat = telemOk ? (Number(data.vbat_uv ?? 0) / 1000000) : null;
+    const ibat = telemOk ? (Number(data.ibat_ua ?? 0) / 1000000) : 0;
+    const watts = vbat !== null ? (vbat * ibat) : 0;
     const vbus = Number(data.vbus_mv ?? 0) / 1000;
-    const temp = Number(data.temp_d ?? 0) / 10;
+    const temp = telemOk ? (Number(data.temp_d ?? 0) / 10) : null;
     const hwPaused = String(data.hw_cmd || '').trim() === '0 1';
     const holdActive = Number(data.hold_active ?? 0) === 1;
     const bypassActive = hwPaused || holdActive;
@@ -1350,21 +1371,23 @@
     const deckOn = preset !== 'travel' && preset !== '';
 
     // Header pill & badges
-    const flowShort = (holdActive && !hwPaused && usbOnline)
-      ? ('Power-Path ' + formatSigned(ibat, 'А', 2))
-      : (hwPaused ? ('Пауза ' + formatSigned(ibat, 'А', 2)) : (usbOnline ? ('Заряд ' + formatSigned(ibat, 'А', 2)) : ('Батарея ' + formatSigned(ibat, 'А', 2))));
-    $('daemonDot').className = 'live-dot ' + (daemonAlive ? '' : 'amber');
-    $('hdrText').textContent = cap + '% · ' + flowShort + ' · ' + temp.toFixed(0) + '°C';
+    const flowShort = !telemOk
+      ? 'SAFE FALLBACK'
+      : ((holdActive && !hwPaused && usbOnline)
+        ? ('Power-Path ' + formatSigned(ibat, 'А', 2))
+        : (hwPaused ? ('Пауза ' + formatSigned(ibat, 'А', 2)) : (usbOnline ? ('Заряд ' + formatSigned(ibat, 'А', 2)) : ('Батарея ' + formatSigned(ibat, 'А', 2)))));
+    $('daemonDot').className = 'live-dot ' + ((safeFallback || safetyLvl === 'CRITICAL') ? 'danger' : ((safetyLvl === 'WARN' || !daemonAlive || watchdogStale) ? 'amber' : ''));
+    $('hdrText').textContent = (cap !== null ? (cap + '%') : 'N/A') + ' · ' + flowShort + ' · ' + (temp !== null ? (temp.toFixed(0) + '°C') : 'N/A');
     $('badgePreset').textContent = deckOn ? presetCode(preset) : 'ВЫКЛ';
-    $('badgePower').textContent = cap + '%';
+    $('badgePower').textContent = cap !== null ? (cap + '%') : 'N/A';
     if (cpuHist.length === 0) $('badgeLoad').textContent = ramFreeGb + 'ГБ';
 
     // Tab 1: Instrument Dial & Aura
-    $('heroPct').textContent = cap + '%';
-    $('heroArc').setAttribute('stroke-dashoffset', String(Math.round(385 * (1 - Math.max(0, Math.min(100, cap)) / 100))));
-    const thermFrac = Math.max(0.08, Math.min(1, (temp - 20) / 40));
+    $('heroPct').textContent = cap !== null ? (cap + '%') : 'N/A';
+    $('heroArc').setAttribute('stroke-dashoffset', String(Math.round(385 * (1 - Math.max(0, Math.min(100, cap ?? 0)) / 100))));
+    const thermFrac = temp !== null ? Math.max(0.08, Math.min(1, (temp - 20) / 40)) : 0.08;
     $('thermArc').setAttribute('stroke-dashoffset', String(Math.round(310 * (1 - thermFrac))));
-    $('thermArc').setAttribute('stroke', temp >= 42 ? 'var(--amber)' : 'var(--ok)');
+    $('thermArc').setAttribute('stroke', (temp !== null && temp >= 42) ? 'var(--amber)' : (telemOk ? 'var(--ok)' : 'var(--danger)'));
 
     const flowPill = $('heroFlowPill');
     let auraColor = 'var(--accent)';
@@ -1387,9 +1410,9 @@
     }
     $('aura').style.background = `radial-gradient(circle, ${auraColor} 0%, transparent 68%)`;
 
-    $('heroVolt').textContent = (usbOnline ? ('USB ' + railLabel) : 'Автономно') + ' · ' + vbat.toFixed(2) + ' В';
+    $('heroVolt').textContent = (usbOnline ? ('USB ' + railLabel) : 'Автономно') + ' · ' + (vbat !== null ? (vbat.toFixed(2) + ' В') : 'N/A');
     $('heroPresetPill').textContent = (preset ? (presetCode(preset) + ' · ' + presetLabel(preset)) : '--');
-    $('heroTemp').textContent = temp.toFixed(1) + ' °C';
+    $('heroTemp').textContent = temp !== null ? (temp.toFixed(1) + ' °C') : 'N/A';
     $('heroTempSub').textContent = 'Плата ' + apTemp.toFixed(0) + '° · Порог ' + maxTempC + '°';
     $('heroRam').textContent = ramFreeGb + ' ГБ';
     $('heroNetSub').textContent = (wifiLlOn ? 'Wi-Fi LL ON' : 'Wi-Fi Сток') + ' · ' + dpi + ' DPI';
@@ -1433,8 +1456,8 @@
     $('svgIcCmd').textContent = 'cmd ' + (data.hw_cmd || '0 0') + ' · hold=' + (holdActive ? 1 : 0);
     $('svgSysStatus').textContent = (usbOnline && !hwPaused) ? 'Прямое питание' : 'От ячейки';
     $('svgSysStatus').setAttribute('fill', (usbOnline && !hwPaused) ? 'var(--ok)' : 'var(--amber)');
-    $('svgBatTitle').textContent = 'Ячейка Li-Po · ' + cap + '%';
-    $('svgBatFlow').textContent = formatSigned(ibat, 'А', 2) + ' · ' + temp.toFixed(1) + '°';
+    $('svgBatTitle').textContent = 'Ячейка Li-Po · ' + (cap !== null ? (cap + '%') : 'N/A');
+    $('svgBatFlow').textContent = telemOk ? (formatSigned(ibat, 'А', 2) + ' · ' + temp.toFixed(1) + '°') : 'N/A';
     $('svgPipeUsb').textContent = usbOnline ? railLabel : 'OFF';
     $('svgPipeSys').textContent = usbOnline && !hwPaused ? (Math.max(1.5, Math.abs(watts) < 0.8 ? 3.8 : Math.abs(watts)).toFixed(1) + ' Вт') : 'BAT';
     $('svgPipeBat').textContent = (holdActive && !hwPaused) ? ('Hold ' + formatSigned(ibat, 'А', 2)) : formatSigned(ibat, 'А', 2);
@@ -1473,11 +1496,11 @@
     updateFlowAnimationState();
     $('flowLimitReadout').textContent = limitEnabled ? `ЛИМИТ ${stopPct}% / СТАРТ ${resumePct}%` : 'ЛИМИТ 100%';
 
-    $('readAmp').textContent = formatSigned(ibat, 'А', 2);
-    $('readWatt').textContent = formatSigned(watts, 'Вт', 1) + ' (+ заряд / − разряд)';
-    $('batPct').textContent = cap + '%';
-    $('readVbat').textContent = vbat.toFixed(2) + ' В · ' + (holdActive && !hwPaused ? 'Удержание' : (hwPaused ? 'Пауза' : (usbOnline ? 'Заряд' : 'Разряд')));
-    $('readTemp').textContent = temp.toFixed(1) + ' °C';
+    $('readAmp').textContent = telemOk ? formatSigned(ibat, 'А', 2) : 'N/A';
+    $('readWatt').textContent = telemOk ? (formatSigned(watts, 'Вт', 1) + ' (+ заряд / − разряд)') : 'Датчики недоступны';
+    $('batPct').textContent = cap !== null ? (cap + '%') : 'N/A';
+    $('readVbat').textContent = (vbat !== null ? (vbat.toFixed(2) + ' В') : 'N/A') + ' · ' + (holdActive && !hwPaused ? 'Удержание' : (hwPaused ? 'Пауза' : (usbOnline ? 'Заряд' : 'Разряд')));
+    $('readTemp').textContent = temp !== null ? (temp.toFixed(1) + ' °C') : 'N/A';
     $('readApTemp').textContent = 'Плата ' + apTemp.toFixed(0) + '° · PAUSE ' + maxTempC + '°';
     $('readVbus').textContent = usbOnline ? (vbus.toFixed(1) + ' В') : 'Откл.';
     $('diagAbcct').textContent = 'abcct ' + (abcctMin / 1000).toFixed(1) + '–' + (abcctLim / 1000).toFixed(1) + ' А';
@@ -1496,6 +1519,14 @@
     $('diagMasterInput').textContent = masterMa + ' / ' + inputMa + ' мА';
     $('diagTherm').textContent = 'PAUSE ' + maxTempC + '° / RESUME ' + resumeTempC + '°';
     $('cableDiagText').textContent = usbDrops + ' сбоев' + (usbLastDrop ? (' @ ' + usbLastDrop) : '');
+    if ($('diagCompat')) $('diagCompat').textContent = compatLvl + (baselineOk ? ' · Baseline' : ' · Без снимка');
+    if ($('diagSafety')) {
+      const wdTxt = daemonAlive ? ('WD ' + (hbAge >= 0 ? (hbAge + 'с') : 'OK')) : 'WD OFF';
+      const vfTxt = verifyOk ? 'Verify OK' : 'Verify ERR';
+      const cfTxt = conflictsStr ? (' · Конфликт: ' + conflictsStr) : '';
+      $('diagSafety').textContent = safetyLvl + ' · ' + wdTxt + ' · ' + vfTxt + cfTxt;
+      $('diagSafety').style.color = safetyLvl === 'CRITICAL' ? 'var(--danger)' : (safetyLvl === 'WARN' ? 'var(--amber)' : 'var(--ok)');
+    }
 
     // Tab 3: SoC Perf & Automation Rules
     const perfMode = String(data.perf_mode || (gpuOn ? 'boost' : 'eco'));
@@ -1625,7 +1656,10 @@
     try {
       const d = JSON.parse(jsonStr);
       renderTelemetry(d);
-      if (d.root !== false) {
+      if (d.safety_blocked) {
+        $('feedbackMsg').textContent = String(d.safety_blocked);
+        $('feedbackMsg').classList.add('root-warn');
+      } else if (d.root !== false) {
         const tMin = Math.round(Number(d.timeout_ms ?? 60000) / 60000);
         $('feedbackMsg').textContent = `Готово · «${presetLabel(d.preset)}», экран ${tMin} мин, ` + (d.limit_enabled ? `лимит ${d.stop_pct}%` : 'заряд 100%');
       }
@@ -1649,7 +1683,9 @@
       }
       $('powerEventsList').innerHTML = list.map((ev) => {
         const kind = String(ev.kind || 'INFO');
-        const cls = (kind === 'USB_DROP' || kind === 'THERM_PAUSE') ? 'amber' : (kind === 'HOLD_ON' || kind === 'THERM_RESUME' ? 'ok' : '');
+        const cls = (kind === 'USB_DROP' || kind === 'THERM_PAUSE' || kind === 'THERM_STEP' || kind === 'THERM_BLOCK' || kind === 'WATCHDOG')
+          ? 'amber'
+          : ((kind === 'SAFE_FALLBACK' || kind === 'SENSOR_FAIL' || kind === 'VERIFY_FAIL') ? 'danger' : ((kind === 'HOLD_ON' || kind === 'THERM_RESUME' || kind === 'BASELINE') ? 'ok' : ''));
         return `<div class="well event-row"><span style="color:var(--ink-2);">${escapeHtml(ev.time || '--')}</span><span class="ev-tag ${cls}">${escapeHtml(kind)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ev.msg || '')}</span></div>`;
       }).join('');
     } catch (e) {}

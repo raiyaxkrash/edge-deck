@@ -2,13 +2,9 @@ package com.digma.edgedeck;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.WallpaperManager;
 import android.content.ComponentName;
-import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +16,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -36,7 +33,9 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FrameLayout rootContainer;
     private volatile String pendingLaunchTab = "";
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private volatile SafetyManager.SafetyReport lastSafetyReport =
+            SafetyManager.evaluate(null);
+    private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -52,14 +51,22 @@ public class MainActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setAllowFileAccess(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setGeolocationEnabled(false);
         ws.setAllowFileAccessFromFileURLs(false);
         ws.setAllowUniversalAccessFromFileURLs(false);
         ws.setBuiltInZoomControls(false);
         ws.setSupportZoom(false);
         ws.setTextZoom(100);
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String url = (request != null && request.getUrl() != null) ? request.getUrl().toString() : "";
+                return !SafetyManager.isAllowedWebUrl(url);
+            }
+        });
         webView.addJavascriptInterface(new EdgeBridge(), "EdgeBridge");
 
         rootContainer.addView(webView, new FrameLayout.LayoutParams(
@@ -114,7 +121,7 @@ public class MainActivity extends Activity {
     private void handleIntentExtras(Intent intent, SharedPreferences sp) {
         if (intent == null) return;
         String reqTheme = intent.getStringExtra("set_theme");
-        if ("dark".equals(reqTheme) || "light".equals(reqTheme)) {
+        if (SafetyManager.isAllowedTheme(reqTheme)) {
             sp.edit().putString(KEY_THEME, reqTheme).apply();
             applySystemBars(reqTheme);
             if (webView != null) {
@@ -123,26 +130,12 @@ public class MainActivity extends Activity {
             }
         }
         String reqTab = intent.getStringExtra("set_tab");
-        if ("deck".equals(reqTab) || "power".equals(reqTab) || "load".equals(reqTab) || "audio".equals(reqTab)) {
+        if (SafetyManager.isAllowedTab(reqTab)) {
             pendingLaunchTab = reqTab;
             if (webView != null) {
                 final String tab = reqTab;
                 runOnUiThread(() -> webView.evaluateJavascript("window.switchTab && window.switchTab('" + tab + "')", null));
             }
-        }
-        String wpPath = intent.getStringExtra("set_wallpaper");
-        if (wpPath != null && wpPath.startsWith("/data/local/tmp/")) {
-            final String path = wpPath;
-            executor.execute(() -> {
-                try {
-                    Bitmap bmp = BitmapFactory.decodeFile(path);
-                    if (bmp != null) {
-                        WallpaperManager wm = WallpaperManager.getInstance(MainActivity.this);
-                        wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
-                        bmp.recycle();
-                    }
-                } catch (Exception ignored) {}
-            });
         }
     }
 
@@ -242,7 +235,33 @@ public class MainActivity extends Activity {
         catch (Exception e) { return def; }
     }
 
+    public static SafetyManager.SafetyReport evaluateSafetyFromJson(JSONObject obj) {
+        SafetyManager.TelemetrySnapshot snap = new SafetyManager.TelemetrySnapshot();
+        snap.root = obj != null && obj.optBoolean("root", false);
+        snap.telemetryValid = obj != null && obj.optInt("telemetry_valid", 1) == 1;
+        snap.cap = obj != null ? obj.optInt("cap", -1) : -1;
+        snap.tempDeciC = obj != null ? obj.optInt("temp_d", -9999) : -9999;
+        snap.apTempDeciC = obj != null ? obj.optInt("ap_temp_d", 0) : 0;
+        snap.vbatUv = obj != null ? obj.optLong("vbat_uv", 0L) : 0L;
+        snap.usbOnline = obj != null && obj.optInt("usb_online", 0) == 1;
+        snap.limitEnabled = obj != null && obj.optInt("limit_enabled", 0) == 1;
+        snap.bypassForce = obj != null && obj.optInt("bypass_force", 0) == 1;
+        snap.daemonAlive = obj != null && obj.optInt("daemon_alive", 0) == 1;
+        snap.heartbeatAgeSec = obj != null ? obj.optInt("hb_age_sec", 0) : 0;
+        snap.verifyOk = obj == null || obj.optInt("verify_ok", 1) == 1;
+        snap.verifyErr = obj != null ? obj.optString("verify_err", "") : "";
+        snap.compatLevel = obj != null ? obj.optString("compat_level", SafetyManager.COMPAT_VERIFIED) : SafetyManager.COMPAT_UNSUPPORTED;
+        snap.conflictsCsv = obj != null ? obj.optString("conflicts", "") : "";
+        snap.duraspeedOn = obj != null && "1".equals(obj.optString("duraspeed_on", "0"));
+        snap.baselineCaptured = obj != null && obj.optInt("baseline_ok", 1) == 1;
+        return SafetyManager.evaluate(snap);
+    }
+
     private String fetchJsonStatus() {
+        return fetchJsonStatus(null);
+    }
+
+    private String fetchJsonStatus(String blockedMessage) {
         RootShell.Result r = RootShell.exec(CTRL + " json-fast", 8);
         try {
             JSONObject obj;
@@ -251,8 +270,22 @@ public class MainActivity extends Activity {
             } else {
                 obj = new JSONObject();
                 obj.put("root", false);
+                obj.put("telemetry_valid", 0);
                 obj.put("error", r.stderr.isEmpty() ? "Нет root-доступа (разрешите Edge Deck в Magisk)" : r.stderr);
             }
+            SafetyManager.SafetyReport rep = evaluateSafetyFromJson(obj);
+            lastSafetyReport = rep;
+            obj.put("safety_level", rep.level);
+            obj.put("safe_fallback", rep.safeFallback ? 1 : 0);
+            obj.put("telemetry_valid", rep.telemetryValid ? 1 : 0);
+            obj.put("thermal_override", rep.thermalOverride ? 1 : 0);
+            obj.put("thermal_throttled", rep.thermalThrottled ? 1 : 0);
+            obj.put("watchdog_stale", rep.watchdogStale ? 1 : 0);
+            obj.put("safety_reason", rep.reason);
+            if (blockedMessage != null && !blockedMessage.isEmpty()) {
+                obj.put("safety_blocked", blockedMessage);
+            }
+
             int stayOn = readGlobalInt(Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0);
             int timeoutMs = readSystemInt(Settings.System.SCREEN_OFF_TIMEOUT, 60000);
             int nightL = readSecureInt("night_display_activated", 0);
@@ -347,19 +380,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void getSafetyReport(String callback) {
+            executor.execute(() -> {
+                fetchJsonStatus(null);
+                dispatchJs(callback, lastSafetyReport.toJson());
+            });
+        }
+
+        @JavascriptInterface
         public void applyPreset(String preset, String callback) {
-            final String safe;
+            final String safe = SafetyManager.sanitizePreset(preset);
+            if (safe.isEmpty()) return;
             final String autoAudio;
-            switch (preset != null ? preset : "") {
-                case "monitor": safe = "monitor"; autoAudio = "off";   break;
-                case "gaming":  safe = "gaming";  autoAudio = "game";  break;
-                case "travel":  safe = "travel";  autoAudio = "off";   break;
-                case "media":   safe = "media";   autoAudio = "voice"; break;
-                case "night":   safe = "night";   autoAudio = "off";   break;
-                case "reader":  safe = "reader";  autoAudio = "off";   break;
-                default: return;
+            switch (safe) {
+                case "gaming":  autoAudio = "game";  break;
+                case "media":   autoAudio = "voice"; break;
+                default:        autoAudio = "off";   break;
             }
             executor.execute(() -> {
+                fetchJsonStatus(null);
+                SafetyManager.ActionDecision dec = SafetyManager.canApplyPreset(lastSafetyReport, safe);
+                if (!dec.allowed) {
+                    dispatchJs(callback, fetchJsonStatus(dec.reason));
+                    return;
+                }
                 RootShell.exec(CTRL + " preset " + safe, 10);
                 AudioDspService.apply(MainActivity.this, autoAudio);
                 try { Thread.sleep(180); } catch (InterruptedException ignored) {}
@@ -370,15 +414,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setAudioProfile(String profile, String callback) {
-            final String safe;
-            switch (profile != null ? profile : "") {
-                case "off":    safe = "off";    break;
-                case "voice":  safe = "voice";  break;
-                case "game":   safe = "game";   break;
-                case "cinema": safe = "cinema"; break;
-                case "custom": safe = "custom"; break;
-                default: return;
-            }
+            final String safe = SafetyManager.sanitizeAudioProfile(profile);
+            if (safe.isEmpty()) return;
             executor.execute(() -> {
                 AudioDspService.apply(MainActivity.this, safe);
                 try { Thread.sleep(220); } catch (InterruptedException ignored) {}
@@ -409,11 +446,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setChargeLimit(int pct, String callback) {
-            if (pct != 70 && pct != 75 && pct != 80 && pct != 85 && pct != 90 && pct != 100) return;
+            if (!SafetyManager.isValidChargeLimit(pct)) return;
             final String cmd = (pct == 100)
                     ? (CTRL + " charge off")
                     : (CTRL + " charge on " + pct + " " + Math.max(50, pct - 10));
             executor.execute(() -> {
+                fetchJsonStatus(null);
+                SafetyManager.ActionDecision dec = SafetyManager.canSetChargeLimit(lastSafetyReport, pct);
+                if (!dec.allowed) {
+                    dispatchJs(callback, fetchJsonStatus(dec.reason));
+                    return;
+                }
                 RootShell.exec(cmd, 10);
                 refreshQuickTiles();
                 dispatchJs(callback, fetchJsonStatus());
@@ -424,6 +467,12 @@ public class MainActivity extends Activity {
         public void setChargeSpeed(String speed, String callback) {
             final String safe = "gentle".equals(speed) ? "gentle" : "fast";
             executor.execute(() -> {
+                fetchJsonStatus(null);
+                SafetyManager.ActionDecision dec = SafetyManager.canSetChargeSpeed(lastSafetyReport, safe);
+                if (!dec.allowed) {
+                    dispatchJs(callback, fetchJsonStatus(dec.reason));
+                    return;
+                }
                 RootShell.exec(CTRL + " charge-speed " + safe, 10);
                 refreshQuickTiles();
                 dispatchJs(callback, fetchJsonStatus());
@@ -434,6 +483,12 @@ public class MainActivity extends Activity {
         public void setHoldMode(String mode, String callback) {
             final String safe = "hard_pause".equals(mode) ? "hard_pause" : "power_path";
             executor.execute(() -> {
+                fetchJsonStatus(null);
+                SafetyManager.ActionDecision dec = SafetyManager.canSetHoldMode(lastSafetyReport, safe);
+                if (!dec.allowed) {
+                    dispatchJs(callback, fetchJsonStatus(dec.reason));
+                    return;
+                }
                 RootShell.exec(CTRL + " hold-mode " + safe, 10);
                 refreshQuickTiles();
                 dispatchJs(callback, fetchJsonStatus());
@@ -459,7 +514,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setDpi(int dpi, String callback) {
-            if (dpi != 280 && dpi != 240) return;
+            if (!SafetyManager.isValidDpi(dpi)) return;
             executor.execute(() -> {
                 RootShell.exec(CTRL + " dpi " + dpi, 10);
                 dispatchJs(callback, fetchJsonStatus());
@@ -486,7 +541,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setBrightness(int val, String callback) {
-            final int clamped = Math.max(1, Math.min(255, val));
+            final int clamped = SafetyManager.clampBrightness(val);
             executor.execute(() -> {
                 RootShell.exec(CTRL + " brightness " + clamped, 8);
                 dispatchJs(callback, fetchJsonStatus());
@@ -495,7 +550,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setScreenTimeout(int ms, String callback) {
-            if (ms != 60000 && ms != 300000 && ms != 1800000) return;
+            if (!SafetyManager.isValidScreenTimeout(ms)) return;
             executor.execute(() -> {
                 RootShell.exec(CTRL + " timeout " + ms, 8);
                 dispatchJs(callback, fetchJsonStatus());
@@ -523,7 +578,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setExtraDim(boolean enable, int level, String callback) {
             final String arg = enable ? "on" : "off";
-            final int clamped = Math.max(10, Math.min(90, level));
+            final int clamped = SafetyManager.clampExtraDim(level);
             executor.execute(() -> {
                 RootShell.exec(CTRL + " extra-dim " + arg + (enable ? (" " + clamped) : ""), 8);
                 dispatchJs(callback, fetchJsonStatus());
@@ -532,7 +587,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setNightTemp(int kelvin, String callback) {
-            final int clamped = Math.max(2000, Math.min(4500, kelvin));
+            final int clamped = SafetyManager.clampNightTemp(kelvin);
             executor.execute(() -> {
                 RootShell.exec(CTRL + " night-temp " + clamped, 8);
                 dispatchJs(callback, fetchJsonStatus());
@@ -541,14 +596,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setPerfMode(String mode, String callback) {
-            final String safe;
-            switch (mode != null ? mode : "") {
-                case "eco":    safe = "eco";    break;
-                case "stream": safe = "stream"; break;
-                case "boost":  safe = "boost";  break;
-                default: return;
-            }
+            final String safe = SafetyManager.sanitizePerfMode(mode);
+            if (safe.isEmpty()) return;
             executor.execute(() -> {
+                fetchJsonStatus(null);
+                SafetyManager.ActionDecision dec = SafetyManager.canSetPerfMode(lastSafetyReport, safe);
+                if (!dec.allowed) {
+                    dispatchJs(callback, fetchJsonStatus(dec.reason));
+                    return;
+                }
                 RootShell.exec(CTRL + " perf " + safe, 8);
                 dispatchJs(callback, fetchJsonStatus());
             });
@@ -569,7 +625,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void pingHost(String targetIp, String callback) {
-            final String clean = (targetIp == null) ? "" : targetIp.replaceAll("[^a-zA-Z0-9._:-]", "");
+            final String clean = SafetyManager.sanitizePingHost(targetIp);
+            if (targetIp != null && !targetIp.trim().isEmpty() && clean.isEmpty()) {
+                dispatchJs(callback, "{\"target\":\"\",\"avg_ms\":0,\"jitter_ms\":0,\"loss_pct\":100,\"error\":\"Invalid host\"}");
+                return;
+            }
             executor.execute(() -> {
                 RootShell.Result r = RootShell.exec(CTRL + " ping" + (clean.isEmpty() ? "" : (" " + clean)), 8);
                 if (r.ok() && r.stdout.startsWith("{")) {

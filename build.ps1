@@ -1,8 +1,8 @@
 $ErrorActionPreference = "Stop"
-$proj = "c:\Projects\edge-deck"
+$proj = $PSScriptRoot
 $tc = "c:\Projects\android-toolchain"
-$jdk = Join-Path $tc "jdk"
-$sdk = Join-Path $tc "sdk"
+$jdk = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\javac.exe"))) { $env:JAVA_HOME } else { Join-Path $tc "jdk" }
+$sdk = if ($env:ANDROID_HOME -and (Test-Path $env:ANDROID_HOME)) { $env:ANDROID_HOME } else { Join-Path $tc "sdk" }
 $bt  = Join-Path $sdk "build-tools\34.0.0"
 $androidJar = Join-Path $sdk "platforms\android-34\android.jar"
 
@@ -35,7 +35,7 @@ $unalignedApk = Join-Path $build "unaligned.apk"
   (Join-Path $build "res.zip")
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
-Write-Output ">>> 3. Compiling Java sources (JDK 17 -> bytecode 11)..."
+Write-Output ">>> 3. Compiling Java sources (bytecode 11)..."
 $javaFiles = @(Get-ChildItem -Recurse -Path (Join-Path $proj "src"), $genSrc -Filter "*.java" | ForEach-Object { $_.FullName })
 & "$jdk\bin\javac.exe" --release 11 -encoding UTF-8 -classpath $androidJar -d $classes $javaFiles
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
@@ -67,7 +67,7 @@ if (-not (Test-Path $ks)) {
   if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-$finalApk = Join-Path $proj "EdgeDeck-v4.0.0.apk"
+$finalApk = Join-Path $proj "EdgeDeck-v4.1.0.apk"
 & "$bt\apksigner.bat" sign `
   --v2-signing-enabled true --v3-signing-enabled true `
   --ks $ks --ks-key-alias "edgedeck" `
