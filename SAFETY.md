@@ -34,12 +34,13 @@
 ## 3. Безопасность WebView, Intent и RootShell
 
 - **WebView**: загружается только локальный `file:///android_asset/index.html`; `setAllowFileAccess(false)`, `setAllowContentAccess(false)`, `setGeolocationEnabled(false)`, перехватчик `shouldOverrideUrlLoading` блокирует переходы на любые внешние/сторонние URI.
-- **Intent-фильтры**: `MainActivity` (`exported="true"`) принимает только строго валидированные значения `set_theme` (`dark|light`) и `set_tab` (`deck|power|load|audio`); загрузка произвольных файлов (например, обоев из `/data/local/tmp`) через внешний Intent отключена.
-- **EdgeBridge + RootShell**:
+- **Intent-фильтры**: `MainActivity` (`exported="true"`) принимает только строго валидированные значения `set_theme` (`dark|light`) и `set_tab` (`deck|power|load|audio|recorder|stream`); загрузка произвольных файлов через внешний Intent отключена.
+- **EdgeBridge + RootShell + EDGE LINK**:
   - Все входные аргументы проверяются по строгим allowlist/диапазонам (как в `SafetyManager`, так и в `digma-ctrl`).
   - `RootShell.exec()` обеспечивает реальный таймаут ожидания в persistent `su`-сессии (зависший процесс принудительно уничтожается).
-  - `pingHost` отклоняет значения с ведущим `-` (защита от flag injection) и невалидные хосты.
-  - В JSON-выводе `digma-ctrl` все строковые поля проходят экранирование.
+  - `pingHost` и `stream-probe` отклоняют значения с ведущим `-` (защита от flag injection) и невалидные хосты.
+  - В локальном API `EdgeLinkService` (`EdgeLinkProtocol`) запрещён произвольный вызов `su`; все маршруты `/api/v1/*` защищены 256-битным pairing-токеном (`MessageDigest.isEqual`, rate-limit `429`), path traversal блокируется `400`, а запуск приложений ограничен `artemis|youtube`.
+  - В `apply_charge_speed` проверка записи зарядных токов `mtk-master-charger` / `mtk-slave-charger` выполняется при наличии VBUS (`charger/online=1`), чтобы исключить ложные откаты на батарее.
 
 ---
 

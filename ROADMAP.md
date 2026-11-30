@@ -17,8 +17,8 @@
 | **Phase 4** | `4.4.0` | Stream Lab, Performance Overlay & Benchmark Lab | **DONE** | Phase 1, 2, 3 |
 | **Phase 5** | `5.0.0` | Modular Core & Hardware Adapters (`EDGE HAL` / `EDGE CORE`) | **DONE** | Phase 1–4 |
 | **Phase 6** | `5.1.0` | `EDGE LINK` — Windows Companion & Local API | **DONE** | Phase 5 |
-| **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **NEXT** | Phase 2–6 |
-| **Phase 8** | `5.3.0` | Full Regression Testing & Public Release | **PLANNED** | Phase 1–7 |
+| **Phase 7** | `5.2.0` | UI/UX Cockpit Refinement & Adaptive Layouts | **DONE** | Phase 2–6 |
+| **Phase 8** | `5.3.0` | Full Regression Testing & Public Release | **DONE** | Phase 1–7 |
 
 ---
 
@@ -112,17 +112,17 @@
 
 ---
 
-## Phase 7 — UI/UX Cockpit Refinement (`PLANNED`)
+## Phase 7 — UI/UX Cockpit Refinement (`DONE`)
 
 **Зависимости:** Phase 2–6.
 
-- Доводка визуальной системы Graphite / Aluminum (Braun / Teenage Engineering / авиационные приборы): адаптивность портрет/ландшафт, ноль декоративного мусора, единые компоненты новых лабораторий.
+- [x] Доводка визуальной системы Graphite / Aluminum: адаптивность портрет/ландшафт (`1200×1920` и `1920×1200`), компактная док-капсула на узких экранах, увеличение отступа прокрутки (`86px`), focus/placeholder контраст и исправление обрезаний полей ввода.
 
 ---
 
-## Phase 8 — Testing & Release (`PLANNED`)
+## Phase 8 — Testing & Release (`DONE`)
 
 **Зависимости:** Phase 1–7.
 
-- Полный прогон unit/integration/mock-HAL тестов и полевое тестирование на физическом устройстве.
-- Финализация документации, релизных заметок и сборки `v5.0.0`.
+- [x] Полный прогон `113/113` JVM-тестов + PowerShell AST + shell `sh -n` + проверка на физическом устройстве (обе темы + портрет/ландшафт + живой EDGE LINK).
+- [x] Финализация документации (`README.md`, `ARCHITECTURE.md`, `SAFETY.md`, `HARDWARE.md`, `TESTING.md`, `CHANGELOG.md`) и сборки `v5.3.0`.

@@ -1,6 +1,6 @@
 id=edge-deck
 name=Edge Deck Control Platform
-version=v5.1.0
-versionCode=18
+version=v5.3.0
+versionCode=20
 author=raiyaxkrash
 description=Modular root hardware control daemon, Power-Path charge hold & Helio G85/Mali-G52 HAL scripts for Edge Deck.

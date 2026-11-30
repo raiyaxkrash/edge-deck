@@ -63,4 +63,13 @@ foreach ($f in $shellFiles) {
     throw "CRLF detected in $f"
   }
 }
+
+Write-Output ">>> 4. Verifying PowerShell AST syntax for Windows Companion..."
+foreach ($psf in @("$proj\windows-companion\edge-link.ps1", "$proj\windows-companion\EdgeLinkCompanion.ps1")) {
+  $tok = $null; $err = $null
+  [void][System.Management.Automation.Language.Parser]::ParseFile($psf, [ref]$tok, [ref]$err)
+  if ($err -and $err.Count -gt 0) {
+    throw "PowerShell syntax error in ${psf}: $($err[0].Message)"
+  }
+}
 Write-Output "ALL_TESTS_PASSED"

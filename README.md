@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="Edge Deck — системный пульт управления для Digma Pro Edge" width="100%" />
+<img src="docs/banner.png" alt="Edge Deck — модульный аппаратный центр управления Android-устройством" width="100%" />
 
 <br />
 
 [![Release](https://img.shields.io/github/v/release/raiyaxkrash/edge-deck?style=flat-square&logo=github&label=Релиз&color=38BDF8)](https://github.com/raiyaxkrash/edge-deck/releases/latest)
 ![Platform](https://img.shields.io/badge/Android-14%20(SDK%2034)-181C23?style=flat-square&logo=android&logoColor=34D399)
-![SoC](https://img.shields.io/badge/SoC-Helio%20G85%20%7C%20Mali--G52-181C23?style=flat-square)
+![SoC](https://img.shields.io/badge/SoC-Helio%20G85%20%7C%20Edge%20HAL-181C23?style=flat-square)
 ![Root](https://img.shields.io/badge/Root-Magisk-181C23?style=flat-square)
-![Size](https://img.shields.io/badge/APK-93%20%D0%9A%D0%91-0E7C5B?style=flat-square)
+![Version](https://img.shields.io/badge/Version-5.3.0-0E7C5B?style=flat-square)
 
-[Скачать APK (v4.0.0)](https://github.com/raiyaxkrash/edge-deck/releases/tag/v4.0.0) · [Интерфейс](#интерфейс) · [Сток vs Edge Deck](#сток-vs-edge-deck) · [Power-Path](#как-работает-power-path-hold) · [Сценарии](#сценарии-и-плитки-шторки) · [Установка](#установка-и-сборка)
+[ROADMAP](ROADMAP.md) · [Архитектура](ARCHITECTURE.md) · [Безопасность](SAFETY.md) · [Аппаратный HAL](HARDWARE.md) · [Тестирование](TESTING.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -19,75 +19,53 @@
 <table>
   <tr>
     <td width="25%" valign="top">
-      <b>⚡ Power-Path Hold</b><br />
-      <sub>На пороге <code>70–90%</code> планшет питается напрямую от кабеля с током ячейки <code>~0 мА</code> — без циклов перезаряда.</sub>
+      <b>🛡 Safety Manager & HAL</b><br />
+      <sub>Валидация датчиков, read-after-write верификация, реальный <code>stock_baseline.conf</code> и автоматический <code>SAFE_FALLBACK</code> в <code>0 0</code>.</sub>
     </td>
     <td width="25%" valign="top">
-      <b>🌡 Умный abcct 600 мА</b><br />
-      <sub>Не даёт стоку сбрасывать ток в <code>0 мА</code> при включённом экране, но мгновенно ставит паузу при <code>45 °C</code>.</sub>
+      <b>📈 Flight Recorder</b><br />
+      <sub>Кольцевая телеметрия за <code>15м..7д</code>, детектор аномалий, Battery Lab (честный <code>mt6358-gauge</code> / <code>N/A</code>), экспорт CSV/JSON.</sub>
     </td>
     <td width="25%" valign="top">
-      <b>📡 Wi-Fi Low-Latency</b><br />
-      <sub>Переводит радиомодуль 5 ГГц в режим <code>CAM</code> и отключает микросны для плавного стриминга в <b>Artemis</b>.</sub>
+      <b>🎛 Smart Cockpit & Stream Lab</b><br />
+      <sub>Профили <b>M1–M6+</b>, <code>TRIGGER → ACTIONS</code> автоматика, Dock Mode, HUD-оверлей <code>SYSTEM_ALERT_WINDOW</code> и A/B Benchmark Lab.</sub>
     </td>
     <td width="25%" valign="top">
-      <b>🎛 10-пол. DSP + 0% GPU</b><br />
-      <sub>Системный <code>DynamicsProcessing</code> эквалайзер с лимитером и ноль фоновой анимации интерфейса в простое.</sub>
+      <b>💻 EDGE LINK (ПК)</b><br />
+      <sub>Локальный API (<code>:8765</code>) с 256-бит pairing-токеном и строгим allowlist + UDP discovery <code>:8766</code> для <b>Windows Companion</b>.</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## Интерфейс
+## Модульная архитектура (`v5.3.0`)
 
-<p align="center">
-  <img src="docs/screenshots/tab1_deck.png" alt="Edge Deck v4.0 — приборный пульт (тема Graphite)" width="100%" />
-</p>
-<p align="center"><sub><b>Пульт (Graphite)</b> — калиброванный 240° приборный циферблат, плавающая нижняя капсула навигации, режимы <b>M1–M6</b> (<code>2 + 4</code>), ползунки яркости/температуры 2000–4500K и запуск <b>Artemis / YouTube</b></sub></p>
+```text
+EDGE UI     ──▶ assets/index.html (6 вкладок, Graphite / Aluminum) + PerfOverlayService (HUD)
+EDGE CORE   ──▶ EdgePlatform, EdgeEventBus, SafetyManager, FlightRecorder, ProfileEngine,
+                AutomationEngine, StreamLab, BenchmarkLab, AudioDspService
+EDGE HAL    ──▶ AdapterRegistry, HardwareAdapter (DigmaProEdgeAdapter, GenericReadOnly, Mock)
+EDGE LINK   ──▶ EdgeLinkProtocol (:8765 HTTP / :8766 UDP) ◀──▶ windows-companion/ (CLI + GUI)
+EDGE DAEMON ──▶ scripts/digma-ctrl & scripts/charge-limit-loop.sh (Magisk service.d + module)
+```
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tab1_aluminum.png" alt="Пульт в светлой теме Aluminum" />
-      <p align="center"><sub><b>Тема Aluminum</b> — светлая отделка с живым переключением без системных полос</sub></p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tab2_power.png" alt="Питание и Power-Path" />
-      <p align="center"><sub><b>Питание</b> — реактор <code>USB-C → MTK IC → IPS/Li-Po</code>, лимит 70–100%, полярность тока и журнал USB-C</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tab3_load.png" alt="Нагрузка ядра" />
-      <p align="center"><sub><b>Нагрузка</b> — матрица 8 ядер <code>A55/A75</code>, спарклайны CPU/<code>Mali-G52</code>, профили SoC, <code>zRAM</code>, <b>Ping</b> и топ процессов</sub></p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tab4_sound.png" alt="Звук DSP и умная автоматика" />
-      <p align="center"><sub><b>Звук и авто</b> — плавная кривая АЧХ с живым 10-полосным EQ, <code>MBC + лимитер</code> и умная автоматика планшета</sub></p>
-    </td>
-  </tr>
-</table>
-
-> Две аппаратные темы оформления (**Graphite** / **Aluminum**), честный `edge-to-edge` вывод без системных полос и **0% нагрузки на GPU в простое** (никаких фоновых анимаций, а вкладка «Нагрузка» опрашивает ядро только пока открыта).
+Подробнее в [ARCHITECTURE.md](ARCHITECTURE.md) и [SAFETY.md](SAFETY.md).
 
 ---
 
-## Сток vs Edge Deck
+## Основные возможности (6 вкладок кокпита)
 
-| Параметр | Заводская прошивка | Edge Deck + скрипты |
-| :--- | :--- | :--- |
-| **Работа у розетки** | Постоянный дозаряд до `100%` (`4.35 В`) и нагрев | **Power-Path Hold** на `80%`: питание идёт от кабеля, ток батареи `~0 мА` |
-| **Зарядка при включённом экране** | MediaTek `abcct` при `50 °C` плавно сбрасывает ток в `0 мА` | Безопасный термопорог `600 мА`, жёсткая пауза только при `45 °C` батареи |
-| **Стриминг в Apollo / Artemis** | Микросны Wi-Fi вызывают рывки картинки и задержку | **Wi-Fi Low-Latency** (`CAM=1` + `ForceEnable:1`) и ровный порог CPU |
-| **Многозадачность (6 ГБ ОЗУ)** | `DuraSpeed` агрессивно выгружает приложения в фоне | `DuraSpeed` выключен, **`2.5 ГБ LZ4 zRAM`**, подавлен спам `logd` |
-| **Звук встроенных динамиков** | Плоское звучание, возможный перегруз на пиках | Глобальный `DynamicsProcessing`: 3-пол. компрессор, 10-пол. EQ и лимитер |
+1. **Пульт**: 240° приборный циферблат, профили **M1–M6** + пользовательский CRUD/клонирование/JSON-экспорт, предпросмотр diff, журнал переключений с автооткатом при ошибке HAL, **Док-режим**, слайдеры дисплея (`2000–4500K`, Extra Dim, ЧБ, 240/280 DPI).
+2. **Питание**: Power-Path Hold (~`0 мА` при `70–90%` через токовую балансировку `upm6910`/`upm6915`, см. честное описание в [HARDWARE.md](HARDWARE.md)), переключатель на жёсткую паузу `0 1`, счётчик микрообрывов USB-C и журнал событий питания.
+3. **Нагрузка**: 8-ядерная матрица `Cortex-A55/A75`, спарклайны CPU/`Mali-G52`, термодатчики, `zRAM LZ4`, активный адаптер `EDGE HAL`, `Ping` с защитой от флагов и топ процессов.
+4. **Авто и DSP**: 10-полосный системный `DynamicsProcessing` + 3-полосный компрессор/лимитер и визуальный конструктор правил автоматизации (`POWER`, `APP_LAUNCH`, `WIFI_SSID`, `TEMP`, `BATTERY_PCT`, `TIME_OF_DAY`, `BLUETOOTH`, `EXTERNAL_DISPLAY`).
+5. **Самописец**: интерактивные SVG-графики `15м..7д` (zoom `1×/2×/4×`, панорамирование, crosshair-инспектор), **Battery Lab**, сравнение сессий, журнал аномалий и экспорт CSV/JSON.
+6. **Стрим**: **Stream Lab** (диагностика Wi-Fi канала/RSSI/ping/jitter/loss, прозрачный скоринг `0–100`, Stock vs Low-Latency, реальная статистика `MediaCodec` и `gfxinfo`), нативный **Performance Overlay** поверх игр, **Benchmark Lab (A/B)** без фиктивной очистки ОЗУ и **EDGE LINK (ПК)**.
 
 ---
 
 ## Как работает Power-Path Hold
-
-Обычные ограничители заряда просто отрубают контроллер (`0 1`), заставляя батарею постоянно гонять цикл `80% → 70% → 80%`. **Edge Deck** использует особенности контроллеров `upm6910` + `upm6915`:
 
 ```mermaid
 flowchart LR
@@ -96,103 +74,60 @@ flowchart LR
   CHIP -.->|"Автоподстройка раз в 10 с: Ibat ≈ 0 мА"| BAT["Батарея (80% · ~4.08 В)"]
 ```
 
-- Пока нагрузка меняется (яркость, Wi-Fi, декодирование), [charge-limit-loop.sh](scripts/charge-limit-loop.sh) удерживает ток батареи внутри мёртвой зоны `[-40 .. +60 мА]`.
-- В глубоком сне предусмотрена страховка `STOP_PCT + 2%` (`0 1`), чтобы минимальный шаг `120 мА` не перезаряжал ячейку.
-- Во вкладке **«Питание»** доступен переключатель на классическую **Полную паузу (`0 1`)** и учёт микрообрывов кабеля USB-C.
+- Заводская аппаратная термозащита всегда имеет высший приоритет (`38.0–45.0 °C` максимум); при сбоях телеметрии система уходит в `SAFE_FALLBACK` (`current_cmd = 0 0`).
+- Подробные пути `sysfs`/`proc` и оговорки зафиксированы в [HARDWARE.md](HARDWARE.md).
 
 ---
 
-## Сценарии и плитки шторки
+## Сборка, автотесты и установка
 
-Каждый сценарий автоматически настраивает не только экран и сеть, но и **весь профиль питания** (лимит, мощность до порога и режим удержания):
+> Эталонное проверенное устройство: **Digma Pro Edge (`TA2D1M01`)**, Android 14 (`SDK 34`), прошивка `DIGMA_PRO_Edge_TA2D1M01_10.07.2026`, **Magisk**. Неизвестные устройства автоматически переводятся в `GenericAndroidReadOnlyAdapter`.
 
-| Сценарий | Экран | Сеть и ядро | Лимит и питание | Аудио DSP |
-| :--- | :--- | :--- | :--- | :--- |
-| **Второй монитор** (`monitor`) | 30 мин, 65% | Wi-Fi CAM + порог CPU + `ged_smart_boost` | `80% / 70%` · `1.5 А` · От кабеля | Сток |
-| **Игры от розетки** (`gaming`) | 30 мин, 76%, DND | Wi-Fi CAM + буст CPU/GPU + очистка ОЗУ | От `25%` · `1.5 А` · От кабеля | Игры |
-| **В дорогу** (`travel`) | 1 мин, автояркость | Обычный режим, `280 dpi` | `100%` · Быстрая `PD 20 Вт` | Сток |
-| **YouTube и чтение** (`media`) | 5 мин, тёплый свет | Обычный Wi-Fi | `80% / 70%` · `1.5 А` · От кабеля | YouTube (речь) |
-| **Ночь у розетки** (`night`) | 1 мин, мин. яркость | Ночной фильтр | `80% / 70%` · `1.5 А` · Пауза `0 1` | Сток |
-| **Читалка** (`reader`) | 5 мин, ЧБ + `2600K` | `Эко` SoC, эконом. Wi-Fi | `80% / 70%` · `1.5 А` · От кабеля | Сток |
+1. **Запуск всех автотестов (Windows, JDK 17):**
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\run-tests.ps1
+   ```
+   Выполняет 6 наборов JVM unit-тестов (`SafetyManagerTest`, `FlightRecorderTest`, `SmartCockpitTest`, `StreamBenchmarkTest`, `ModularCoreHalTest`, `EdgeLinkProtocolTest`), проверку LF-окончаний shell-скриптов и AST-проверку PowerShell-клиента.
 
-В шторку Android встраиваются **4 плитки быстрых настроек**: *«Второй экран»*, *«Игры + Bypass»*, *«Лимит 80%»* и *«Звук DSP»*.
+2. **Сборка APK и Magisk-модуля:**
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\build-module.ps1
+   adb install -r .\EdgeDeck-v5.3.0.apk
+   ```
+   Magisk-модуль `build\EdgeDeck-Magisk-v5.3.0.zip` устанавливает скрипты в `/data/adb/digma-tools/`, автозапуск в `service.d`, а при удалении через `uninstall.sh` откатывает параметры по `stock_baseline.conf`.
+
+3. **Windows Companion (`EDGE LINK`):**
+   - Включите **Стрим → EDGE LINK (ПК)** на планшете.
+   - Запустите [Start_Edge_Link_Companion.bat](windows-companion/Start_Edge_Link_Companion.bat) или CLI:
+     ```powershell
+     powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\edge-link.ps1 -Action discover
+     ```
+
+4. **Полный откат в заводское состояние одной командой:**
+   ```sh
+   su -c '/data/adb/digma-tools/digma-ctrl rollback-all'
+   ```
 
 ---
 
-## Установка и сборка
-
-> Требуется разблокированный загрузчик и **Magisk** (проверено на стоке `DIGMA_PRO_Edge_TA2D1M01_10.07.2026`, Android 14).
-
-<details>
-<summary><b>1. Развёртывание системных скриптов на планшет</b></summary>
-
-```sh
-su -c '
-mkdir -p /data/adb/digma-tools
-cp scripts/digma-ctrl /data/adb/digma-tools/digma-ctrl
-cp scripts/charge-limit-loop.sh /data/adb/digma-tools/charge-limit-loop.sh
-cp scripts/98-digma-charge-limit.sh /data/adb/service.d/98-digma-charge-limit.sh
-cp scripts/99-digma-optimize.sh /data/adb/service.d/99-digma-optimize.sh
-chmod 755 /data/adb/digma-tools/digma-ctrl /data/adb/digma-tools/charge-limit-loop.sh /data/adb/service.d/98-digma-charge-limit.sh /data/adb/service.d/99-digma-optimize.sh
-sh /data/adb/service.d/98-digma-charge-limit.sh
-sh /data/adb/service.d/99-digma-optimize.sh
-'
-```
-
-</details>
-
-<details>
-<summary><b>2. Сборка APK из исходников (Windows, JDK 17 + Android SDK 34)</b></summary>
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-adb install -r .\EdgeDeck-v4.0.0.apk
-```
-
-Скрипт [build.ps1](build.ps1) компилирует ресурсы через `aapt2`, собирает Java 11 → DEX (`d8`), выравнивает `zipalign` и подписывает APK схемами v2/v3 (при отсутствии локального ключа автоматически создаёт `edge-deck.keystore`, исключённый из Git).
-
-</details>
-
-<details>
-<summary><b>3. CLI-команды, ПК-утилита и полный откат</b></summary>
-
-- **Телеметрия и пресеты с планшета:**
-  ```sh
-  /data/adb/digma-tools/digma-ctrl status
-  /data/adb/digma-tools/digma-ctrl preset monitor|gaming|travel|media|night
-  /data/adb/digma-tools/digma-ctrl charge on 80 70
-  /data/adb/digma-tools/digma-ctrl hold-mode power_path|hard_pause
-  /data/adb/digma-tools/digma-ctrl charge-speed gentle|fast
-  ```
-- **Управление с ПК (включая USB-туннель `47984/47989/48010` для Apollo/Artemis):** [scripts/digma.ps1](scripts/digma.ps1)
-- **Полный возврат к заводским настройкам (одной командой):**
-  ```sh
-  su -c '/data/adb/digma-tools/digma-ctrl rollback-all'
-  ```
-
-</details>
-
-<details>
-<summary><b>4. Структура проекта</b></summary>
+## Структура репозитория
 
 ```text
 edge-deck/
 ├── AndroidManifest.xml
-├── build.ps1                         # Сборка и подпись APK
-├── assets/index.html                 # WebView-интерфейс Edge Deck v4.0.0 (Flagship Cockpit)
-├── res/                              # Иконки, ресурсы и Edge-to-Edge тема
+├── build.ps1 / build-module.ps1 / run-tests.ps1
+├── .github/workflows/ci.yml              # Автотесты sh -n + JVM + сборка APK & Magisk zip
+├── assets/index.html                     # EDGE UI (Graphite / Aluminum, 6 вкладок)
 ├── src/com/digma/edgedeck/
-│   ├── MainActivity.java             # WebView, EdgeBridge и Edge-to-Edge
-│   ├── RootShell.java                # Постоянная su-сессия с fallback
-│   ├── AudioDspService.java          # Системный эквалайзер и лимитер (DynamicsProcessing)
-│   ├── MonitorTileService.java       # Плитка шторки «Второй экран»
-│   ├── GamingTileService.java        # Плитка шторки «Игры + Bypass»
-│   ├── ChargeLimitTileService.java   # Плитка шторки «Лимит 80%»
-│   └── AudioDspTileService.java      # Плитка шторки «Звук DSP»
-├── scripts/                          # Демоны, CLI-контроллер, оптимизатор и ПК-скрипты
-└── docs/
-    ├── banner.png                    # Верхняя плашка README
-    └── screenshots/                  # Скриншоты всех 4 вкладок
+│   ├── core/                             # EDGE CORE: EdgePlatform, EdgeEventBus
+│   ├── hal/                              # EDGE HAL: HardwareAdapter, DigmaProEdge/ReadOnly/Mock
+│   ├── link/                             # EDGE LINK: EdgeLinkProtocol, EdgeLinkService
+│   ├── PerfOverlayService.java           # Нативный системный HUD-оверлей
+│   ├── AudioDspService.java              # 10-полосный EQ + 3-полосный MBC + лимитер
+│   └── ...                               # SafetyManager, FlightRecorder, Profile/Automation/Stream/Bench
+├── windows-companion/                    # Windows CLI + WinForms-приложение EDGE LINK
+├── magisk-module/                        # Установочный и обратимый Magisk-модуль
+├── scripts/                              # digma-ctrl (HAL/CLI), демон, boot-скрипты и bat
+└── tests/                                # Host JVM автотесты (113 assertions)
 ```
-
-</details>

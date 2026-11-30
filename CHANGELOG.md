@@ -2,6 +2,15 @@
 
 Все заметные изменения в **Edge Deck** фиксируются в этом файле.
 
+## [5.3.0] — 2026-11-30 (Full Regression & Public Release — Phase 8)
+### Added & Verified
+- Полный регрессионный прогон: 6 наборов JVM-тестов (`SafetyManagerTest` 37, `FlightRecorderTest` 16, `SmartCockpitTest` 23, `StreamBenchmarkTest` 12, `ModularCoreHalTest` 12, `EdgeLinkProtocolTest` 13 — итого 113/113), AST-валидация PowerShell-скриптов `windows-companion/` в `run-tests.ps1`, синтаксическая проверка `sh -n` и живые тесты на `Digma Pro Edge (TA2D1M01)`.
+- Актуализирована вся документация репозитория: [README.md](README.md), [ROADMAP.md](ROADMAP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SAFETY.md](SAFETY.md), [HARDWARE.md](HARDWARE.md), [TESTING.md](TESTING.md).
+
+## [5.2.0] — 2026-11-30 (UI/UX Cockpit Refinement — Phase 7)
+### Changed
+- Доработана адаптивность портретной ориентации (`1200×1920`) в [assets/index.html](assets/index.html): плавающая док-капсула на 6 вкладок получила `overflow-x: auto` и компактный режим при ширине <= 900px, увеличен нижний отступ прокрутки (`86px`), усилен контраст `placeholder`/`focus-visible` в обеих темах **Graphite** и **Aluminum**, расширено поле ввода хоста в Stream Lab.
+
 ## [5.1.0] — 2026-11-30 (EDGE LINK — Windows Companion & Local API — Phase 6)
 ### Added
 - `EdgeLinkProtocol.java` и `EdgeLinkService.java`: локальный HTTP/1.1 API (`/api/v1/health`, `/status`, `/load`, `/recorder`, `/profiles`, `/profile`, `/dock`, `/stream-probe`, `/launch`, `/diagnostics`) на порту `8765` и UDP Discovery на порту `8766` (`EDGE_DISCOVER_V1`) с 256-битным pairing-токеном (`SecureRandom`, constant-time verify, rate-limit `429`), без произвольного `su`.
