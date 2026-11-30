@@ -480,11 +480,17 @@ case "$1" in
     lvl=$(get_compat_level)
     mdl=$(getprop ro.product.model 2>/dev/null)
     fw=$(getprop ro.build.display.id 2>/dev/null)
-    printf '{"compat_level":"%s","model":"%s","firmware":"%s","has_cmd":%s,"has_charger":%s,"has_ged":%s}\n' \
-      "$lvl" "$(json_escape "$mdl")" "$(json_escape "$fw")" \
+    plat=$(getprop ro.board.platform 2>/dev/null)
+    ad_id="generic_android_readonly"
+    case "$mdl" in *TA2D1M01*|*Edge*) [ "$lvl" != "UNSUPPORTED_READONLY" ] && ad_id="digma_pro_edge_ta2d1m01" ;; esac
+    printf '{"compat_level":"%s","adapter_id":"%s","soc_platform":"%s","model":"%s","firmware":"%s","has_cmd":%s,"has_charger":%s,"has_ged":%s}\n' \
+      "$lvl" "$ad_id" "$(json_escape "$plat")" "$(json_escape "$mdl")" "$(json_escape "$fw")" \
       "$([ -e "$CMD_NODE" ] && echo 1 || echo 0)" \
       "$([ -e /sys/class/power_supply/mtk-master-charger/constant_charge_current_max ] && echo 1 || echo 0)" \
       "$([ -e /sys/module/ged/parameters/boost_gpu_enable ] && echo 1 || echo 0)"
+    ;;
+  list-adapters)
+    echo '[{"id":"digma_pro_edge_ta2d1m01","soc":"mt6768","status":"verified"},{"id":"generic_android_readonly","soc":"any","status":"fallback"}]'
     ;;
   conflicts)
     printf '{"conflicts":"%s"}\n' "$(json_escape "$(get_conflicts)")"
@@ -686,7 +692,8 @@ case "$1" in
   ping)
     target="$2"
     if [ -z "$target" ]; then
-      target=$(ip route show table wlan0 2>/dev/null | awk '/default via /{print $3; exit}')
+      target=$(ip route show table all 2>/dev/null | awk '/default via .* dev wlan0/{print $3; exit}')
+      [ -z "$target" ] && target=$(ip route 2>/dev/null | awk '/default via /{print $3; exit}')
     fi
     [ -z "$target" ] && target="192.168.31.1"
     target=$(printf "%s" "$target" | tr -cd 'a-zA-Z0-9._:-')
